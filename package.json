@@ -11,7 +11,7 @@
     "contracts:check": "node packages/contracts/sync.mjs --check"
   },
   "dependencies": {
-    "@vercel/speed-insights": "^2.1.0",
+    "@vercel/speed-insights": "^2.1.1",
     "next": "16.4.6",
     "qrcode.react": "^4.2.0",
     "react": "19.3.1",
