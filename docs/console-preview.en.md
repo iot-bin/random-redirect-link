@@ -2,29 +2,29 @@
 
 [Back to README](../README.md) | [简体中文](console-preview.zh-CN.md)
 
-Captured on 2026-09-21 from the local application with demo data. Domains, dates, and statuses are illustrative, not production metrics. Desktop viewport: 1440 × 1000; mobile: 390 × 844. Screenshots use the English console interface. Management, member and audit images are cropped to their panels.
+Captured on 2026-12-02 from the local console with example domains and demo data. Desktop screenshots use a 1440 × 1000 viewport and the mobile screenshot uses 390 × 844. The administration, member, and audit screenshots show their respective panels.
 
 ## Link management
 
-Filter by path, browse pages, and distinguish active, scheduled, disabled, and expired links.
+Search by path or destination, filter by status, sort by path, and browse matching links.
 
 ![Link management](images/en/console-links.png)
 
 ## Create links
 
-Configure the path, destination, redirect mode, and schedule.
+Configure the path, destination, redirect mode, and schedule. Once created, copy the short link or download its QR code.
 
 ![Create links](images/en/console-create.png)
 
 ## Link details
 
-Inspect the short URL, destination, and timestamps; edit, disable, or move the link to the recycle bin.
+Inspect the short URL, destination, and timestamps, then edit, disable, or move the link to the recycle bin.
 
 ![Link details](images/en/console-details.png)
 
 ## Recycle bin
 
-Review soft-deleted records and restore them within retention; expired links need an updated schedule.
+Review and restore records within the retention window. Update the schedule when restoring an expired link.
 
 ![Recycle bin](images/en/console-trash.png)
 

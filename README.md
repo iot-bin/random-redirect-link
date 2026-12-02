@@ -11,7 +11,7 @@ The console supports Simplified Chinese, Traditional Chinese, and English.
 Captured from a local demo workspace using `example.com` addresses, without production data.
 The screenshots show the English interface; Simplified and Traditional Chinese are also supported.
 
-![Link management with status badges, path filtering, and pagination](docs/images/en/console-links.png)
+![Link management with search, status filters, path sorting, and pagination](docs/images/en/console-links.png)
 
 [View the full console gallery](docs/console-preview.en.md): link creation, details drawer, recycle bin, settings, environment configuration, member permissions, audit events, dark mode, and mobile layout.
 
