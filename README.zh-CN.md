@@ -10,7 +10,7 @@
 
 以下截图来自本地演示环境，使用 `example.com` 示例地址，不包含生产数据。
 
-![链接管理：状态、路径筛选与分页](docs/images/zh-CN/console-links.png)
+![链接管理、搜索、状态筛选、路径排序和分页](docs/images/zh-CN/console-links.png)
 
 [查看完整面板图集](docs/console-preview.zh-CN.md)：创建短链、详情抽屉、回收站、设置、环境配置、成员权限、审计记录、深色模式和移动端。
 
