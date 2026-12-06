@@ -1,16 +1,22 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  ChevronLeftIcon,
-  ChevronRightIcon,
-  RefreshIcon,
-  SearchIcon,
-} from '@/app/components/Icons';
+import { RefreshIcon } from '@/app/components/Icons';
 import { DetailsDrawer } from '@/app/components/DetailsDrawer';
 import { LinkDetailsPanel } from '@/app/components/LinkDetailsPanel';
 import { LinkList } from '@/app/components/LinkList';
-import { DropdownSelect } from '@/app/components/DropdownSelect';
+import {
+  LinkBatchDeleteConfirmation,
+  LinkBatchFeedback,
+  LinkBulkToolbar,
+  type BatchFeedback,
+} from '@/app/components/LinkBatchPanels';
+import { LinkPagination } from '@/app/components/LinkPagination';
+import {
+  LinkSearchForm,
+  defaultSearchOptions,
+  type SearchOptions,
+} from '@/app/components/LinkSearchForm';
 import { isLinkRecord, parseLinkBatchResponse, parseLinkListResponse } from '@/lib/link-contracts';
 import {
   buildShortUrl,
@@ -21,16 +27,12 @@ import {
 } from '@/lib/link-path';
 import type {
   LinkBatchAction,
-  LinkBatchFailure,
   LinkListResponse,
   LinkRecord,
   LinkUpdateInput,
   PublicApiTarget,
 } from '@/lib/link-types';
-import {
-  translateApiError,
-  translateValidationError,
-} from '@/lib/i18n/errors';
+import { translateApiError, translateValidationError } from '@/lib/i18n/errors';
 import { useLocale } from '@/lib/i18n/LocaleProvider';
 import type { PageSize } from '@/lib/console-preferences';
 
@@ -40,22 +42,6 @@ interface LinkManagerPanelProps {
   initialPath?: string;
   view?: 'links' | 'trash';
 }
-
-type BatchFeedback =
-  | {
-    kind: 'result';
-    action: LinkBatchAction;
-    succeededCount: number;
-    failed: LinkBatchFailure[];
-  }
-  | {
-    kind: 'uncertain';
-    action: LinkBatchAction;
-    requestedCount: number;
-  };
-
-const defaultSearchOptions = { match: 'contains', state: 'all', sort: 'path-asc' };
-type SearchOptions = typeof defaultSearchOptions;
 
 export function LinkManagerPanel({
   target,
@@ -85,13 +71,6 @@ export function LinkManagerPanel({
   const [notice, setNotice] = useState('');
   const [copiedPath, setCopiedPath] = useState('');
   const copyTimerRef = useRef<number | null>(null);
-  const confirmationRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!pendingDeletePaths.length) return;
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    confirmationRef.current?.scrollIntoView({ behavior: reducedMotion ? 'instant' : 'smooth', block: 'center' });
-    confirmationRef.current?.focus({ preventScroll: true });
-  }, [pendingDeletePaths.length]);
 
   useEffect(() => {
     tRef.current = t;
@@ -211,6 +190,7 @@ export function LinkManagerPanel({
 
   useEffect(() => {
     const controller = new AbortController();
+    const listRequests = listRequestRef;
     const timerId = window.setTimeout(() => {
       setSelectedRecord(null);
       setSelectedPaths([]);
@@ -226,22 +206,19 @@ export function LinkManagerPanel({
     return () => {
       window.clearTimeout(timerId);
       controller.abort();
-      ++listRequestRef.current;
+      // Invalidate any page request still in flight for the previous target or view.
+      ++listRequests.current;
     };
   }, [initialPath, lookupExact, requestPage]);
 
-  useEffect(() => () => {
-    if (copyTimerRef.current !== null) {
-      window.clearTimeout(copyTimerRef.current);
-    }
-  }, []);
-
-  function getBatchActionLabel(action: LinkBatchAction) {
-    if (action === 'restore') return t('life.restore');
-    if (action === 'enable') return t('manager.actionEnable');
-    if (action === 'disable') return t('manager.actionDisable');
-    return t('manager.actionDelete');
-  }
+  useEffect(
+    () => () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    },
+    [],
+  );
 
   async function applyPrefix(reset = false) {
     const options = reset ? defaultSearchOptions : searchOptions;
@@ -267,11 +244,6 @@ export function LinkManagerPanel({
     setCursorStack([null]);
   }
 
-  function handleFilterSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    void applyPrefix();
-  }
-
   async function handlePreviousPage() {
     if (cursorStack.length <= 1) return;
 
@@ -292,9 +264,7 @@ export function LinkManagerPanel({
     if (!target) return;
 
     try {
-      await navigator.clipboard.writeText(
-        buildShortUrl(target.redirectBaseUrl, record.path),
-      );
+      await navigator.clipboard.writeText(buildShortUrl(target.redirectBaseUrl, record.path));
       setCopiedPath(record.path);
       setNotice(t('manager.copiedNotice', { path: record.path }));
       if (copyTimerRef.current !== null) {
@@ -309,10 +279,7 @@ export function LinkManagerPanel({
     }
   }
 
-  async function updateLink(
-    record: LinkRecord,
-    update: LinkUpdateInput,
-  ): Promise<boolean> {
+  async function updateLink(record: LinkRecord, update: LinkUpdateInput): Promise<boolean> {
     if (!target?.canWrite) return false;
 
     setUpdatingPath(record.path);
@@ -343,16 +310,17 @@ export function LinkManagerPanel({
       if (update.restore) {
         setSelectedRecord(null);
         await requestPage(cursorStack[cursorStack.length - 1] ?? null, activePrefix);
-        if (view === 'trash') setItems(current => current.filter(item => item.path !== record.path));
+        if (view === 'trash')
+          setItems((current) => current.filter((item) => item.path !== record.path));
         setNotice(t('life.restored', { path: record.path }));
         return true;
       }
-      setItems((current) => current.map((item) => (
-        item.path === updatedRecord.path ? updatedRecord : item
-      )));
-      setSelectedRecord((current) => (
-        current?.path === updatedRecord.path ? updatedRecord : current
-      ));
+      setItems((current) =>
+        current.map((item) => (item.path === updatedRecord.path ? updatedRecord : item)),
+      );
+      setSelectedRecord((current) =>
+        current?.path === updatedRecord.path ? updatedRecord : current,
+      );
       await requestPage(cursorStack[cursorStack.length - 1] ?? null, activePrefix);
       setNotice(t('manager.updatedNotice', { path: updatedRecord.path }));
       return true;
@@ -367,11 +335,9 @@ export function LinkManagerPanel({
   function toggleSelection(path: string) {
     if (!target?.canWrite) return;
     setPendingDeletePaths([]);
-    setSelectedPaths((current) => (
-      current.includes(path)
-        ? current.filter((item) => item !== path)
-        : [...current, path]
-    ));
+    setSelectedPaths((current) =>
+      current.includes(path) ? current.filter((item) => item !== path) : [...current, path],
+    );
   }
 
   function toggleAllVisible() {
@@ -406,9 +372,9 @@ export function LinkManagerPanel({
     const reconcilePage = async () => {
       const refreshed = await requestPage(currentCursor, activePrefix);
       if (
-        ['delete', 'restore'].includes(action)
-        && refreshed?.items.length === 0
-        && cursorStack.length > 1
+        ['delete', 'restore'].includes(action) &&
+        refreshed?.items.length === 0 &&
+        cursorStack.length > 1
       ) {
         const previousCursor = cursorStack[cursorStack.length - 2] ?? null;
         const previousPage = await requestPage(previousCursor, activePrefix);
@@ -463,9 +429,14 @@ export function LinkManagerPanel({
         if (action === 'delete' || action === 'restore') return null;
         return updatedItems.get(current.path) ?? current;
       });
-      setItems((current) => current
-        .filter((record) => !['delete', 'restore'].includes(action) || !successfulPaths.has(record.path))
-        .map((record) => updatedItems.get(record.path) ?? record));
+      setItems((current) =>
+        current
+          .filter(
+            (record) =>
+              !['delete', 'restore'].includes(action) || !successfulPaths.has(record.path),
+          )
+          .map((record) => updatedItems.get(record.path) ?? record),
+      );
       setBatchFeedback({
         kind: 'result',
         action,
@@ -475,9 +446,14 @@ export function LinkManagerPanel({
 
       await reconcilePage();
       // A just-written item can still appear in the eventually consistent GSI.
-      setItems(current => current
-        .filter(record => !['delete', 'restore'].includes(action) || !successfulPaths.has(record.path))
-        .map(record => updatedItems.get(record.path) ?? record));
+      setItems((current) =>
+        current
+          .filter(
+            (record) =>
+              !['delete', 'restore'].includes(action) || !successfulPaths.has(record.path),
+          )
+          .map((record) => updatedItems.get(record.path) ?? record),
+      );
       setSelectedPaths(result.failed.map((entry) => entry.path));
     } catch {
       setSearchError(t('common.networkError'));
@@ -498,87 +474,31 @@ export function LinkManagerPanel({
   }
 
   const pageNumber = cursorStack.length;
+  const mutating = batchAction !== null || Boolean(updatingPath);
+  const batchControlsDisabled = !target?.canWrite || batchAction !== null || listLoading;
   const emptyMessage = nextCursor ? t('manager.searchContinue') : t('manager.noMatches');
 
   return (
     <div className="manager-workspace">
-      <section className="panel lookup-panel" aria-labelledby="lookup-title">
-        <h2 id="lookup-title" className="sr-only">{t('manager.title')}</h2>
+      <LinkSearchForm
+        view={view}
+        searchInput={searchInput}
+        onSearchInputChange={setSearchInput}
+        searchOptions={searchOptions}
+        onSearchOptionsChange={setSearchOptions}
+        searchError={searchError}
+        listLoading={listLoading}
+        mutating={mutating}
+        hasTarget={Boolean(target)}
+        onSubmit={() => void applyPrefix()}
+        onReset={() => void applyPrefix(true)}
+      />
 
-        <form className="lookup-form" onSubmit={handleFilterSubmit}>
-          <div className="form-field">
-            <label className="sr-only" htmlFor="lookup-path">{t('manager.searchLabel')}</label>
-            <div className="manager-search-row">
-              <input
-                id="lookup-path"
-                value={searchInput}
-                onChange={(event) => setSearchInput(event.target.value)}
-                placeholder={t('manager.searchPlaceholder')}
-                autoComplete="off"
-                maxLength={512}
-                disabled={batchAction !== null || Boolean(updatingPath)}
-                aria-invalid={searchError ? true : undefined}
-                aria-describedby={searchError ? 'lookup-help lookup-error' : 'lookup-help'}
-              />
-              <button
-                className="button button-primary"
-                type="submit"
-                disabled={listLoading || batchAction !== null || Boolean(updatingPath) || !target}
-              >
-                <SearchIcon />
-                {listLoading ? t('manager.filtering') : t('manager.filter')}
-              </button>
-            </div>
-            <div className="manager-search-options">
-              <div className="form-field"><span>{t('manager.matchMode')}</span>
-                <DropdownSelect ariaLabel={t('manager.matchMode')} value={searchOptions.match}
-                  disabled={listLoading || batchAction !== null || Boolean(updatingPath)}
-                  options={[
-                    { value: 'contains', label: t('manager.matchContains') },
-                    { value: 'prefix', label: t('manager.matchPrefix') },
-                    { value: 'exact', label: t('manager.matchExact') },
-                  ]} onChange={match => setSearchOptions(current => ({ ...current, match }))} />
-              </div>
-              <div className="form-field"><span>{t('manager.stateFilter')}</span>
-                <DropdownSelect ariaLabel={t('manager.stateFilter')} value={searchOptions.state}
-                  disabled={listLoading || batchAction !== null || Boolean(updatingPath)}
-                  options={[
-                    { value: 'all', label: t('manager.allStates') },
-                    ...(view === 'trash' ? [{ value: 'deleted', label: t('life.deleted') }] : [
-                      { value: 'active', label: t('life.active') },
-                      { value: 'disabled', label: t('life.disabled') },
-                      { value: 'scheduled', label: t('life.scheduled') },
-                      { value: 'expired', label: t('life.expired') },
-                    ]),
-                    { value: 'purged', label: t('life.purged') },
-                  ]} onChange={state => setSearchOptions(current => ({ ...current, state }))} />
-              </div>
-              <div className="form-field"><span>{t('manager.sortLabel')}</span>
-                <DropdownSelect ariaLabel={t('manager.sortLabel')} value={searchOptions.sort}
-                  disabled={listLoading || batchAction !== null || Boolean(updatingPath)}
-                  options={[
-                    { value: 'path-asc', label: t('manager.sortAsc') },
-                    { value: 'path-desc', label: t('manager.sortDesc') },
-                  ]} onChange={sort => setSearchOptions(current => ({ ...current, sort }))} />
-              </div>
-              <button className="button button-secondary" type="button"
-                disabled={listLoading || batchAction !== null || Boolean(updatingPath) || !target}
-                onClick={() => void applyPrefix(true)}>{t('manager.resetSearch')}</button>
-            </div>
-            <p className="field-help" id="lookup-help">
-              {t('manager.searchHelp')}
-            </p>
-          </div>
-        </form>
-
-        {searchError ? (
-          <div className="alert alert-error" id="lookup-error" role="alert">
-            {searchError}
-          </div>
-        ) : null}
-      </section>
-
-      {notice ? <div className="alert alert-success" role="status">{notice}</div> : null}
+      {notice ? (
+        <div className="alert alert-success" role="status">
+          {notice}
+        </div>
+      ) : null}
 
       <div className="manager-browser">
         <section
@@ -591,12 +511,16 @@ export function LinkManagerPanel({
               <h2 id="link-list-title">
                 {activePrefix
                   ? t('manager.prefixTitle', { prefix: activePrefix })
-                  : view === 'trash' ? t('life.trash') : t('manager.allLinks')}
+                  : view === 'trash'
+                    ? t('life.trash')
+                    : t('manager.allLinks')}
               </h2>
-              <p role="status">{t('manager.pageSummary', {
-                page: pageNumber,
-                count: items.length,
-              })}</p>
+              <p role="status">
+                {t('manager.pageSummary', {
+                  page: pageNumber,
+                  count: items.length,
+                })}
+              </p>
             </div>
             <button
               className="icon-button"
@@ -604,10 +528,9 @@ export function LinkManagerPanel({
               title={t('manager.refresh')}
               aria-label={t('manager.refresh')}
               disabled={listLoading || !target}
-              onClick={() => void requestPage(
-                cursorStack[cursorStack.length - 1] ?? null,
-                activePrefix,
-              )}
+              onClick={() =>
+                void requestPage(cursorStack[cursorStack.length - 1] ?? null, activePrefix)
+              }
             >
               <RefreshIcon />
             </button>
@@ -615,168 +538,42 @@ export function LinkManagerPanel({
 
           {listError ? (
             <div className="list-alert">
-              <div className="alert alert-error" role="alert">{listError}</div>
+              <div className="alert alert-error" role="alert">
+                {listError}
+              </div>
             </div>
           ) : null}
 
           {selectedPaths.length > 0 ? (
-            <div className="bulk-toolbar" role="region" aria-label={t('manager.bulkRegion')}>
-              <div>
-                <strong>{t('manager.selectedCount', { count: selectedPaths.length })}</strong>
-                <button
-                  className="bulk-clear-button"
-                  type="button"
-                  disabled={!target?.canWrite || batchAction !== null || listLoading}
-                  onClick={() => {
-                    setSelectedPaths([]);
-                    setPendingDeletePaths([]);
-                  }}
-                >
-                  {t('manager.clearSelection')}
-                </button>
-              </div>
-              <div className="bulk-actions">
-                <button
-                  className="button button-secondary"
-                  type="button"
-                  disabled={!target?.canWrite || batchAction !== null || listLoading}
-                  hidden={view === 'trash'}
-                  onClick={() => void runBatchAction('enable')}
-                >
-                  {batchAction === 'enable' ? t('manager.enabling') : t('manager.bulkEnable')}
-                </button>
-                <button
-                  className="button button-secondary"
-                  type="button"
-                  disabled={!target?.canWrite || batchAction !== null || listLoading}
-                  hidden={view === 'trash'}
-                  onClick={() => void runBatchAction('disable')}
-                >
-                  {batchAction === 'disable' ? t('manager.disabling') : t('manager.bulkDisable')}
-                </button>
-                <button
-                  className="button button-danger"
-                  type="button"
-                  disabled={!target?.canWrite || batchAction !== null || listLoading}
-                  hidden={view === 'trash'}
-                  onClick={() => void runBatchAction('delete')}
-                >
-                  {batchAction === 'delete' ? t('manager.deleting') : t('manager.bulkDelete')}
-                </button>
-                {view === 'trash' ? <button className="button button-primary" type="button" disabled={!target?.canWrite || batchAction !== null || listLoading} onClick={() => void runBatchAction('restore')}>{t('life.restore')}</button> : null}
-              </div>
-            </div>
+            <LinkBulkToolbar
+              view={view}
+              selectedCount={selectedPaths.length}
+              batchAction={batchAction}
+              disabled={batchControlsDisabled}
+              onClear={() => {
+                setSelectedPaths([]);
+                setPendingDeletePaths([]);
+              }}
+              onAction={(action) => void runBatchAction(action)}
+            />
           ) : null}
 
           {pendingDeletePaths.length > 0 ? (
-            <div className="batch-confirmation" role="alert" ref={confirmationRef} tabIndex={-1}>
-              <div>
-                <strong>{t('manager.batchDeleteReviewTitle')}</strong>
-                <p>{target?.name}</p>
-                <p>{t('manager.batchDeleteConfirm', { count: pendingDeletePaths.length })}</p>
-                <ul className="batch-path-list">
-                  {pendingDeletePaths.slice(0, 5).map((path) => (
-                    <li key={path}>{path}</li>
-                  ))}
-                </ul>
-                {pendingDeletePaths.length > 5 ? (
-                  <p>{t('manager.batchMorePaths', {
-                    count: pendingDeletePaths.length - 5,
-                  })}</p>
-                ) : null}
-              </div>
-              <div className="batch-confirmation-actions">
-                <button
-                  className="button button-danger"
-                  type="button"
-                  onClick={() => void runBatchAction('delete', pendingDeletePaths, true)}
-                >
-                  {t('manager.batchConfirmDelete')}
-                </button>
-                <button
-                  className="button button-secondary"
-                  type="button"
-                  onClick={() => setPendingDeletePaths([])}
-                >
-                  {t('common.cancel')}
-                </button>
-              </div>
-            </div>
+            <LinkBatchDeleteConfirmation
+              targetName={target?.name}
+              paths={pendingDeletePaths}
+              onConfirm={() => void runBatchAction('delete', pendingDeletePaths, true)}
+              onCancel={() => setPendingDeletePaths([])}
+            />
           ) : null}
 
           {batchFeedback ? (
-            <div
-              className={batchFeedback.kind === 'uncertain'
-                ? 'batch-feedback is-uncertain'
-                : batchFeedback.failed.length > 0
-                  ? 'batch-feedback has-failures'
-                  : 'batch-feedback is-success'}
-              role={batchFeedback.kind === 'uncertain'
-                || batchFeedback.failed.length > 0 ? 'alert' : 'status'}
-            >
-              <div className="batch-feedback-heading">
-                <div>
-                  <strong>
-                    {batchFeedback.kind === 'uncertain'
-                      ? t('manager.batchUnknownTitle')
-                      : t('manager.batchResultTitle', {
-                        action: getBatchActionLabel(batchFeedback.action),
-                      })}
-                  </strong>
-                  <p>
-                    {batchFeedback.kind === 'uncertain'
-                      ? t('manager.batchUnknownDescription', {
-                        count: batchFeedback.requestedCount,
-                      })
-                      : t('manager.batchResultSummary', {
-                        succeeded: batchFeedback.succeededCount,
-                        failed: batchFeedback.failed.length,
-                      })}
-                  </p>
-                </div>
-                <button
-                  className="bulk-clear-button"
-                  type="button"
-                  onClick={() => setBatchFeedback(null)}
-                >
-                  {t('manager.batchDismiss')}
-                </button>
-              </div>
-
-              {batchFeedback.kind === 'result' && batchFeedback.failed.length > 0 ? (
-                <>
-                  <ul className="batch-failure-list">
-                    {batchFeedback.failed.slice(0, 5).map((failure) => (
-                      <li key={failure.path}>
-                        <code>{failure.path}</code>
-                        <span>{translateApiError(
-                          failure,
-                          t,
-                          'manager.batchFailed',
-                        )}</span>
-                      </li>
-                    ))}
-                  </ul>
-                  {batchFeedback.failed.length > 5 ? (
-                    <p>{t('manager.batchMoreFailures', {
-                      count: batchFeedback.failed.length - 5,
-                    })}</p>
-                  ) : null}
-                  <button
-                    className="button button-secondary"
-                    type="button"
-                    disabled={!target?.canWrite || batchAction !== null || listLoading}
-                    onClick={() => void runBatchAction(
-                      batchFeedback.action,
-                      batchFeedback.failed.map((failure) => failure.path),
-                      true,
-                    )}
-                  >
-                    {t('manager.batchRetryFailed')}
-                  </button>
-                </>
-              ) : null}
-            </div>
+            <LinkBatchFeedback
+              feedback={batchFeedback}
+              retryDisabled={batchControlsDisabled}
+              onDismiss={() => setBatchFeedback(null)}
+              onRetry={(action, paths) => void runBatchAction(action, paths, true)}
+            />
           ) : null}
 
           <LinkList
@@ -793,27 +590,14 @@ export function LinkManagerPanel({
             onToggleAll={toggleAllVisible}
           />
 
-          <nav className="pagination-controls" aria-label={t('manager.pagination')}>
-            <button
-              className="button button-secondary"
-              type="button"
-              disabled={cursorStack.length <= 1 || listLoading}
-              onClick={() => void handlePreviousPage()}
-            >
-              <ChevronLeftIcon />
-              {t('manager.previous')}
-            </button>
-            <span>{t('manager.page', { page: pageNumber })}</span>
-            <button
-              className="button button-secondary"
-              type="button"
-              disabled={!nextCursor || listLoading}
-              onClick={() => void handleNextPage()}
-            >
-              {t('manager.next')}
-              <ChevronRightIcon />
-            </button>
-          </nav>
+          <LinkPagination
+            page={pageNumber}
+            hasPrevious={cursorStack.length > 1}
+            hasNext={Boolean(nextCursor)}
+            loading={listLoading}
+            onPrevious={() => void handlePreviousPage()}
+            onNext={() => void handleNextPage()}
+          />
         </section>
 
         <DetailsDrawer open={Boolean(selectedRecord)} onClose={() => setSelectedRecord(null)}>
