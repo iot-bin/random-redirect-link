@@ -8,7 +8,9 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "contracts:check": "node packages/contracts/sync.mjs --check"
+    "contracts:check": "node packages/contracts/sync.mjs --check",
+    "format": "prettier --write",
+    "format:check": "prettier --check"
   },
   "dependencies": {
     "@vercel/speed-insights": "^2.1.1",
@@ -24,6 +26,7 @@
     "@types/react-dom": "^19",
     "eslint": "^10",
     "eslint-config-next": "16.4.6",
+    "prettier": "^3.10.2",
     "tailwindcss": "^4",
     "typescript": "^7"
   }
