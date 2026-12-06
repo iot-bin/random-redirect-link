@@ -375,6 +375,8 @@ export const en = {
   "control.confirmRemove": "Remove",
   "control.cancel": "Cancel",
   "control.removed": "Member removed",
+  "control.removing": "Removal pending",
+  "control.memberRemoving": "This member is being removed. Retry the removal to finish it.",
   "control.memberExists": "This email already belongs to a member.",
   "control.ownerProtected": "The protected owner and your own account cannot be changed here.",
   "control.invalidMember": "Check the member details and retry.",

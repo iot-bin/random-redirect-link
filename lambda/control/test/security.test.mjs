@@ -391,3 +391,41 @@ test('empty API ID entries are ignored', () => {
   assert.deepEqual(parseApiIds(''), []);
   assert.deepEqual(parseApiIds(' abc123 ,,def456'), ['abc123', 'def456']);
 });
+
+test('a member removal that fails part-way stays listed and a retry finishes it', async () => {
+  let cognitoDown = true;
+  const f = fixture('admin', 'editor', {
+    users: {
+      remove: async (removedSub) => {
+        if (cognitoDown)
+          throw Object.assign(new Error('throttled'), { name: 'TooManyRequestsException' });
+        f.removed.push(removedSub);
+      },
+    },
+  });
+  f.records.set('MEMBER#' + invitedSub, {
+    sub: invitedSub,
+    email: 'gone@example.com',
+    active: true,
+    role: 'member',
+    grants: { 'aws-01': 'viewer' },
+    version: 3,
+  });
+  const remove = (version) =>
+    f.handler(f.event('DELETE', '/members', { sub: invitedSub, version }));
+  assert.equal((await remove(3)).statusCode, 503);
+  const marker = f.records.get('MEMBER#' + invitedSub);
+  assert.equal(marker.active, false);
+  assert.equal(marker.removing, true);
+  assert.equal(marker.version, 4);
+  assert.equal(marker.email, 'gone@example.com');
+  // The marker blocks edits that would silently cancel the removal.
+  const edit = await f.handler(f.event('PUT', '/members', { ...marker, active: true }));
+  assert.equal(JSON.parse(edit.body).code, 'MEMBER_REMOVING');
+  // Retrying with the stale version conflicts; the refreshed version completes cleanup.
+  assert.equal((await remove(3)).statusCode, 409);
+  cognitoDown = false;
+  assert.equal((await remove(4)).statusCode, 200);
+  assert.ok(!f.records.has('MEMBER#' + invitedSub));
+  assert.deepEqual(f.removed, [invitedSub]);
+});

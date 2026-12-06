@@ -20,6 +20,7 @@ const apiMessages: Record<string, MessageKey> = {
   AUTH_CHALLENGE_UNSUPPORTED: 'auth.unsupported',
   VERSION_CONFLICT: 'api.versionConflict',
   MEMBER_EXISTS: 'control.memberExists',
+  MEMBER_REMOVING: 'control.memberRemoving',
   OWNER_PROTECTED: 'control.ownerProtected',
   INVALID_MEMBER: 'control.invalidMember',
   INVALID_CONFIG: 'control.invalidConfig',

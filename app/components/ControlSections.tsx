@@ -24,6 +24,7 @@ export interface ControlMember {
   active: boolean;
   grants: Record<string, string>;
   version: number;
+  removing?: boolean;
 }
 export interface ControlAuditEntry {
   id: string;
@@ -99,7 +100,13 @@ export function ControlMembersSection({
           <summary>
             <span>{member.email || member.sub}</span>
             <span className="control-badge">
-              {member.sub === owner ? c.owner : member.role === 'admin' ? c.admin : c.member}
+              {member.removing
+                ? c.removing
+                : member.sub === owner
+                  ? c.owner
+                  : member.role === 'admin'
+                    ? c.admin
+                    : c.member}
             </span>
           </summary>
           <fieldset

@@ -121,6 +121,8 @@ export function ControlPanel({
       if (!response.ok) {
         const payload: unknown = await response.json().catch(() => ({}));
         setMessage(translateApiError(payload, t, 'control.failed'));
+        // Refresh versions so the admin can retry, e.g. an interrupted member removal.
+        await load();
         return;
       }
       setMessage(success);

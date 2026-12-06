@@ -375,6 +375,8 @@ export const zhTW = {
   "control.confirmRemove": "移除",
   "control.cancel": "取消",
   "control.removed": "成員已移除",
+  "control.removing": "移除未完成",
+  "control.memberRemoving": "此成員正在移除中，請重試移除以完成清理。",
   "control.memberExists": "此電子郵件已是成員。",
   "control.ownerProtected": "受保護的擁有者和你自己的帳號不能在此修改。",
   "control.invalidMember": "請檢查成員資訊後重試。",

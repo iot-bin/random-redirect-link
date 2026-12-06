@@ -99,7 +99,9 @@ site/environment editing, user preferences, password recovery and optional TOTP.
 email delivery has quotas; configure SES before growing usage. Inviting an email that already has
 a Cognito account without membership (for example after an interrupted invitation) adopts that
 account; an invitation that creates a user but fails to write membership deletes the new user.
-Removing a member deletes the membership and preferences first, then the Cognito account. Saving
+Removing a member first marks the membership inactive and pending removal, then deletes the
+preferences and the Cognito account, and deletes the membership record last. If a step fails,
+the member stays listed as pending removal and retrying the removal finishes the cleanup. Saving
 the configuration removes grants for environments that no longer exist.
 It does not yet implement self-registration, SSO, mandatory MFA_SETUP, multiple workspaces,
 or audit export. Do not require MFA at pool level until the MFA_SETUP challenge is implemented.

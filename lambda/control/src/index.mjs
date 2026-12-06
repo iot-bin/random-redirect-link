@@ -163,21 +163,28 @@ export function createHandler({
         if (method === 'PUT') {
           const next = validateMember(body, config);
           if (next.sub === ownerSub || next.sub === claims.sub) fail(409, 'OWNER_PROTECTED');
-          if (!(await users.exists(next.sub))) fail(400, 'INVALID_MEMBER');
           const current = await db.get('MEMBER#' + next.sub);
+          if (current?.removing) fail(409, 'MEMBER_REMOVING');
+          if (!(await users.exists(next.sub))) fail(400, 'INVALID_MEMBER');
           audit.subject = next.sub;
           await record('attempt');
           await db.put('MEMBER#' + next.sub, { ...next, email: current?.email }, body.version);
         } else {
           const { sub, version } = validateMemberRemoval(body);
           if (sub === ownerSub || sub === claims.sub) fail(409, 'OWNER_PROTECTED');
+          const current = await db.get('MEMBER#' + sub);
+          if (current?.version !== version) fail(409, 'VERSION_CONFLICT');
           audit.subject = sub;
           await record('attempt');
-          // Revoke console access first; the Cognito account is removed afterwards.
-          await db.delete('MEMBER#' + sub, version);
+          // Revoke access with a durable removal marker first. The membership record is
+          // deleted last, so a removal that fails part-way stays listed and retryable;
+          // the preference and Cognito deletions are idempotent.
+          const removing = { ...current, active: false, removing: true, version: version + 1 };
+          await db.put('MEMBER#' + sub, removing, version);
           knownUsers.forget(sub);
           await db.delete('PREF#' + sub);
           await users.remove(sub);
+          await db.delete('MEMBER#' + sub, removing.version);
         }
       }
       await record('result', { status: 200 });

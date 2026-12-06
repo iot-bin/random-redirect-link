@@ -373,6 +373,8 @@ export const zhCN = {
   "control.confirmRemove": "移除",
   "control.cancel": "取消",
   "control.removed": "成员已移除",
+  "control.removing": "移除未完成",
+  "control.memberRemoving": "该成员正在移除中，请重试移除以完成清理。",
   "control.memberExists": "该邮箱已是成员。",
   "control.ownerProtected": "受保护的所有者和你自己的账号不能在此修改。",
   "control.invalidMember": "请检查成员信息后重试。",
