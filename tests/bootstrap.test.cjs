@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const { transformSync } = require('../lambda/control/node_modules/esbuild');
+const { transpile } = require('./helpers/transpile.cjs');
 function fixture() {
   const env = { MANAGEMENT_API_URL: 'https://control.example.com' };
   let time = 1000;
@@ -34,11 +34,7 @@ function fixture() {
     if (name === 'next/headers') return headers;
     name = name.replace('./', '');
     if (modules[name]) return modules[name];
-    const output = transformSync(fs.readFileSync(`lib/${name}.ts`, 'utf8'), {
-      loader: 'ts',
-      format: 'cjs',
-      target: 'es2022',
-    }).code;
+    const output = transpile(fs.readFileSync(`lib/${name}.ts`, 'utf8'), `lib/${name}.ts`);
     const module = { exports: {} };
     vm.runInContext(`(function(require,exports,module){${output}\n})`, context)(
       load,

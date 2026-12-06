@@ -1,14 +1,25 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const path = require('node:path');
 const vm = require('node:vm');
-const { transformSync } = require('../lambda/control/node_modules/esbuild');
+const { transpile } = require('./helpers/transpile.cjs');
 
 function fixture() {
   const calls = [];
   const modules = {};
   const context = vm.createContext({ URL, URLSearchParams });
-  function load(name) {
+  // Resolve specifiers like the app does: '@/' from the root, relative ones from the importer.
+  function resolve(name, from) {
+    if (name === 'route') return 'app/api/links/route.ts';
+    if (name.startsWith('@/')) return name.slice(2) + '.ts';
+    if (name.startsWith('.')) {
+      const file = path.join(path.dirname(from), name);
+      return /.m?[jt]s$/.test(file) ? file : file + '.ts';
+    }
+    throw new Error('Unexpected import ' + name);
+  }
+  function load(name, from = '.') {
     if (name === 'next/server') return { NextResponse: { json: Response.json } };
     if (name === '@/lib/admin-api')
       return {
@@ -17,20 +28,16 @@ function fixture() {
           return Response.json({ items: [], nextCursor: null });
         },
       };
-    if (modules[name]) return modules[name];
-    const file = name === 'route' ? 'app/api/links/route.ts' : name.replace('@/', '') + '.ts';
-    const code = transformSync(fs.readFileSync(file, 'utf8'), {
-      loader: 'ts',
-      format: 'cjs',
-      target: 'es2022',
-    }).code;
+    const file = resolve(name, from);
+    if (modules[file]) return modules[file];
+    const code = transpile(fs.readFileSync(file, 'utf8'), file);
     const module = { exports: {} };
     vm.runInContext(`(function(require,exports,module){${code}\n})`, context)(
-      load,
+      (specifier) => load(specifier, file),
       module.exports,
       module,
     );
-    return (modules[name] = module.exports);
+    return (modules[file] = module.exports);
   }
   return {
     calls,
