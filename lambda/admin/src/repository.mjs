@@ -15,6 +15,10 @@ import {
 import { ddb } from "./dynamodb.mjs";
 import { HttpError } from "./errors.mjs";
 
+const MAX_LIST_PAGES = 20;
+const MAX_SCANNED_ITEMS = 2000;
+const SELECTIVE_PAGE_SIZE = 100;
+
 export async function createLinkRecord(item) {
   try {
     await ddb.send(
@@ -54,10 +58,16 @@ export async function listLinkRecords({
   }
 
   expressionAttributeNames["#deletedAt"] = "deletedAt";
+  // Selective filters read larger index pages so a result page needs fewer round trips.
+  const selective =
+    view === "trash"
+    || (search.state && search.state !== "all")
+    || Boolean(search.q && search.match !== "prefix");
   const items = [];
   let key = exclusiveStartKey;
+  let scanned = 0;
   // Bound work per request, preserving the cursor even when a filtered page is empty.
-  for (let page = 0; page < 20; page++) {
+  for (let page = 0; page < MAX_LIST_PAGES && scanned < MAX_SCANNED_ITEMS; page++) {
     const response = await ddb.send(
       new QueryCommand({
         TableName: TABLE_NAME,
@@ -69,14 +79,28 @@ export async function listLinkRecords({
             : "attribute_not_exists(#deletedAt)",
         ExpressionAttributeNames: expressionAttributeNames,
         ExpressionAttributeValues: expressionAttributeValues,
-        Limit: limit - items.length,
+        Limit: selective
+          ? Math.max(limit - items.length, SELECTIVE_PAGE_SIZE)
+          : limit - items.length,
         ...(key ? { ExclusiveStartKey: key } : {}),
         ScanIndexForward: search.sort !== 'path-desc'
       })
     );
+    scanned += response.ScannedCount ?? response.Items?.length ?? 0;
     items.push(...(response.Items ?? []).filter(item => matchesSearch(item, search, now)));
     key = response.LastEvaluatedKey;
     if (!key || items.length >= limit) break;
+  }
+  if (items.length > limit) {
+    // An over-read page resumes right after the last item actually returned.
+    const page = items.slice(0, limit);
+    return {
+      Items: page,
+      LastEvaluatedKey: {
+        [LIST_PARTITION_ATTRIBUTE]: LIST_PARTITION_VALUE,
+        path: page.at(-1).path
+      }
+    };
   }
   return { Items: items, LastEvaluatedKey: key };
 }

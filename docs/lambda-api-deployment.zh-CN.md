@@ -120,6 +120,8 @@ aws lambda get-function-configuration `
 请替换 `ACCOUNT_ID`。公共函数不需要 Scan、Query、写入、GSI、表管理或 DynamoDB
 通配权限。
 
+查询使用最终一致读，费用是强一致读的一半。控制台新建或修改的短链通常在一秒内对访客生效。
+
 ## 6. 备份当前函数
 
 ```powershell

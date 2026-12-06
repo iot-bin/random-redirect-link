@@ -1,0 +1,13 @@
+# Generated, vendored, or local-only output
+.next/
+out/
+build/
+node_modules/
+.verification/
+lambda/*/dist/
+lambda/*/backups/
+lambda/*/src/link-contracts.mjs
+package-lock.json
+pnpm-lock.yaml
+docs/
+*.md

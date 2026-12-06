@@ -96,3 +96,39 @@ test('prefix search uses the path index',async t=>{
   });
   await listLinkRecords({limit:25,prefix:'',search:{q:'aq/',match:'prefix'}});
 });
+
+test('selective searches read larger pages and resume after the last returned item', async t => {
+  const rows = Array.from({ length: 6 }, (_, i) => ({ path: 'p' + i, listPk: 'LINK', targetUrl: 'https://example.com/hit' }));
+  const limits = [];
+  t.mock.method(ddb, 'send', async command => {
+    const input = command.input;
+    limits.push(input.Limit);
+    const start = input.ExclusiveStartKey ? rows.findIndex(r => r.path === input.ExclusiveStartKey.path) + 1 : 0;
+    const page = rows.slice(start, start + input.Limit);
+    return { Items: page, ScannedCount: page.length, LastEvaluatedKey: start + page.length < rows.length ? { path: page.at(-1).path, listPk: 'LINK' } : undefined };
+  });
+  const search = { q: 'hit' };
+  const first = await listLinkRecords({ limit: 4, prefix: '', search });
+  assert.deepEqual(first.Items.map(r => r.path), ['p0', 'p1', 'p2', 'p3']);
+  assert.deepEqual(first.LastEvaluatedKey, { listPk: 'LINK', path: 'p3' });
+  const second = await listLinkRecords({ limit: 4, prefix: '', search, exclusiveStartKey: first.LastEvaluatedKey });
+  assert.deepEqual(second.Items.map(r => r.path), ['p4', 'p5']);
+  assert.equal(second.LastEvaluatedKey, undefined);
+  assert.deepEqual(limits, [100, 100]);
+});
+
+test('plain listings keep reading exactly one page of items', async t => {
+  const limits = [];
+  t.mock.method(ddb, 'send', async command => (limits.push(command.input.Limit), { Items: [] }));
+  await listLinkRecords({ limit: 25, prefix: '', search: { state: 'all' } });
+  await listLinkRecords({ limit: 25, prefix: '', search: { q: 'aq/', match: 'prefix' } });
+  assert.deepEqual(limits, [25, 25]);
+});
+
+test('bounded searches stop after the scan budget', async t => {
+  let calls = 0;
+  t.mock.method(ddb, 'send', async () => ({ Items: [], ScannedCount: 500, LastEvaluatedKey: { path: String(++calls), listPk: 'LINK' } }));
+  const result = await listLinkRecords({ limit: 25, prefix: '', search: { q: 'missing' } });
+  assert.equal(calls, 4);
+  assert.equal(result.LastEvaluatedKey.path, '4');
+});

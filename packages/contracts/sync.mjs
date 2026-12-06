@@ -10,7 +10,8 @@ const check = process.argv.includes('--check');
 for (const target of targets) {
   if (check) {
     const actual = await readFile(target, 'utf8').catch(() => null);
-    if (actual !== generated) throw new Error(`Outdated generated contract: ${target}`);
+    // Compare without line endings so Windows checkouts (core.autocrlf) pass.
+    if (actual?.replace(/\r\n/g, '\n') !== generated.replace(/\r\n/g, '\n')) throw new Error(`Outdated generated contract: ${target}`);
   } else {
     await writeFile(target, generated);
   }

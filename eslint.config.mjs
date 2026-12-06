@@ -13,7 +13,19 @@ const eslintConfig = defineConfig([
     "build/**",
     "lambda/**/dist/**",
     "next-env.d.ts",
+    // Local-only output: verification captures, deployment backups, private scripts.
+    ".verification/**",
+    "lambda/*/backups/**",
+    "scripts/**",
   ]),
+  {
+    // Node test runner suites are CommonJS by design.
+    files: ["tests/**/*.cjs"],
+    rules: {
+      "@typescript-eslint/no-require-imports": "off",
+      "@next/next/no-assign-module-variable": "off",
+    },
+  },
 ]);
 
 export default eslintConfig;

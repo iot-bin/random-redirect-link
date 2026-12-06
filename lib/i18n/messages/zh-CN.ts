@@ -368,6 +368,23 @@ export const zhCN = {
   "control.verify": "验证并启用",
   "control.code": "验证码",
   "control.mfaHelp": "将此密钥添加到验证器应用，然后输入六位验证码。",
+  "control.removeMember": "移除成员",
+  "control.removeConfirm": "确定移除 {name}？其登录账号会被删除，并立即失去访问权限。",
+  "control.confirmRemove": "移除",
+  "control.cancel": "取消",
+  "control.removed": "成员已移除",
+  "control.removing": "移除未完成",
+  "control.memberRemoving": "该成员正在移除中，请重试移除以完成清理。",
+  "control.memberExists": "该邮箱已是成员。",
+  "control.ownerProtected": "受保护的所有者和你自己的账号不能在此修改。",
+  "control.invalidMember": "请检查成员信息后重试。",
+  "control.invalidConfig": "请检查环境与站点设置后重试。",
+  "control.auditActor": "操作者",
+  "control.auditTarget": "环境",
+  "control.allActors": "全部操作者",
+  "control.allTargets": "全部环境",
+  "control.loadMore": "加载更多",
+  "control.auditEmpty": "没有符合筛选条件的操作记录。",
 } as const;
 
 export type MessageKey = keyof typeof zhCN;

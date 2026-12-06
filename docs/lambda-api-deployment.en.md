@@ -124,6 +124,9 @@ The execution role needs CloudWatch Logs permissions, normally through
 Replace `ACCOUNT_ID`. The public function does not need Scan, Query, write, GSI,
 table-management, or wildcard DynamoDB permissions.
 
+Lookups use eventually consistent reads, which cost half as much as strongly consistent
+reads. A link created or edited in the console usually reaches visitors within a second.
+
 ## 6. Back Up the Current Function
 
 ```powershell

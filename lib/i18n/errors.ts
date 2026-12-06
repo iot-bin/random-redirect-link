@@ -2,25 +2,6 @@ import type { ApiError } from '@/lib/link-types';
 import type { Translate } from '@/lib/i18n/LocaleProvider';
 import type { MessageKey } from '@/lib/i18n/messages';
 
-const validationMessages: Record<string, MessageKey> = {
-  '请输入短链路径': 'validation.pathRequired',
-  '短链路径不能超过 128 个字符': 'validation.pathTooLong',
-  '短链路径不能包含“..”': 'validation.pathDotDot',
-  '短链路径不能包含连续斜杠': 'validation.pathDoubleSlash',
-  '短链路径不能包含问号或井号': 'validation.pathQueryHash',
-  '路径前缀不能超过 128 个字符': 'validation.prefixTooLong',
-  '路径前缀不能包含“..”': 'validation.prefixDotDot',
-  '路径前缀不能包含连续斜杠': 'validation.prefixDoubleSlash',
-  '路径前缀不能包含问号或井号': 'validation.prefixQueryHash',
-  '请输入目标地址': 'validation.targetRequired',
-  '目标地址不能超过 4096 个字符': 'validation.targetTooLong',
-  '目标地址必须以 http:// 或 https:// 开头': 'validation.targetProtocol',
-  '目标地址不能包含用户名或密码': 'validation.targetCredentials',
-  '当前后台暂不支持目标地址中的查询参数或锚点': 'validation.targetQueryHash',
-  '请输入有效的目标地址': 'validation.targetInvalid',
-  '随机字符长度必须是 3 至 32 的整数': 'validation.subdomainLength',
-};
-
 const apiMessages: Record<string, MessageKey> = {
   SESSION_EXPIRED: 'api.sessionExpired',
   INVALID_SCHEDULE: 'life.invalid',
@@ -38,6 +19,11 @@ const apiMessages: Record<string, MessageKey> = {
   AUTH_THROTTLED: 'auth.throttled',
   AUTH_CHALLENGE_UNSUPPORTED: 'auth.unsupported',
   VERSION_CONFLICT: 'api.versionConflict',
+  MEMBER_EXISTS: 'control.memberExists',
+  MEMBER_REMOVING: 'control.memberRemoving',
+  OWNER_PROTECTED: 'control.ownerProtected',
+  INVALID_MEMBER: 'control.invalidMember',
+  INVALID_CONFIG: 'control.invalidConfig',
   INVALID_SEARCH: 'manager.invalidSearch',
   PASSWORD_NOT_CONFIGURED: 'api.passwordNotConfigured',
   INVALID_REQUEST: 'api.invalidRequest',
@@ -73,16 +59,12 @@ const apiMessages: Record<string, MessageKey> = {
   BATCH_LIMIT_EXCEEDED: 'api.batchLimit',
 };
 
-export function translateValidationError(error: string, t: Translate): string {
-  const key = validationMessages[error];
-  return key ? t(key) : error;
+// Validators return a message key, or '' when the value is valid.
+export function translateValidationError(key: MessageKey | '', t: Translate): string {
+  return key ? t(key) : '';
 }
 
-export function translateApiError(
-  value: unknown,
-  t: Translate,
-  fallback: MessageKey,
-): string {
+export function translateApiError(value: unknown, t: Translate, fallback: MessageKey): string {
   return t(getApiErrorKey(value, fallback));
 }
 

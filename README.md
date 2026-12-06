@@ -99,6 +99,8 @@ Useful checks:
 ```powershell
 npm run lint
 npx tsc --noEmit
+npm test
+npm run contracts:check
 npm run build
 ```
 

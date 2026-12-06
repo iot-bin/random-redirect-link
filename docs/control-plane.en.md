@@ -36,7 +36,9 @@ and page size; language and theme remain browser preferences.
 
 A separate retained audit table stores attempts before mutations and outcomes afterward.
 If outcome logging fails, HTTP 503 does not imply that the mutation failed: reconcile by reading.
-No passwords, tokens or full request bodies are logged. The UI shows the latest 100 events.
+No passwords, tokens or full request bodies are logged. The UI lists events newest first,
+50 per page, and filters them by operator or environment. Member changes record the
+affected member's sub as `subject`.
 New audit records expire after the configurable `AuditRetentionDays` period (30 days by default).
 The API hides older records immediately; DynamoDB TTL removes them asynchronously. Existing
 records without `purgeAt` are hidden after the cutoff but require a one-time backfill for
@@ -46,6 +48,10 @@ physical removal. After deploying the table TTL setting, set `AUDIT_TABLE`, `WOR
 `--apply` to add or recalculate expiry timestamps on existing records when the retention
 setting changes. Point-in-time recovery can retain
 deleted items in backups for its configured recovery window.
+Each request reads the session, member and configuration records with consistent reads.
+Successful Cognito `AdminGetUser` checks are cached for 60 seconds per Lambda instance, so
+deactivating or removing a member in the console applies immediately, while disabling a user
+directly in Cognito takes effect within a minute.
 The Control Lambda uses active X-Ray tracing. Configure CloudWatch alarms and their
 notification targets separately for each deployment.
 
@@ -88,10 +94,15 @@ writes and audit results before retrying operations.
 
 ## Scope and limitations
 
-The service supports invitation, member activation, environment grants, owner protection,
+The service supports invitation, member activation and removal, environment grants, owner protection,
 site/environment editing, user preferences, password recovery and optional TOTP. Cognito default
-email delivery has quotas; configure SES before growing usage. An interrupted invitation can leave
-a Cognito user without membership: retrieve its sub and add membership with PUT /members.
+email delivery has quotas; configure SES before growing usage. Inviting an email that already has
+a Cognito account without membership (for example after an interrupted invitation) adopts that
+account; an invitation that creates a user but fails to write membership deletes the new user.
+Removing a member first marks the membership inactive and pending removal, then deletes the
+preferences and the Cognito account, and deletes the membership record last. If a step fails,
+the member stays listed as pending removal and retrying the removal finishes the cleanup. Saving
+the configuration removes grants for environments that no longer exist.
 It does not yet implement self-registration, SSO, mandatory MFA_SETUP, multiple workspaces,
 or audit export. Do not require MFA at pool level until the MFA_SETUP challenge is implemented.
 

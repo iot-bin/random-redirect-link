@@ -1,7 +1,19 @@
 import 'server-only';
 import { forwardManagement } from './management-api';
-export function forwardAdminRequest({targetId,endpoint,method,body}: {
-  targetId:string;endpoint:string;method:'GET'|'POST'|'PATCH'|'DELETE';body?:unknown;
+export function forwardAdminRequest({
+  targetId,
+  endpoint,
+  method,
+  body,
+}: {
+  targetId: string;
+  endpoint: string;
+  method: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+  body?: unknown;
 }) {
-  return forwardManagement('/targets/'+(encodeURIComponent(targetId)||'_')+endpoint,method,body);
+  return forwardManagement(
+    '/targets/' + (encodeURIComponent(targetId) || '_') + endpoint,
+    method,
+    body,
+  );
 }
