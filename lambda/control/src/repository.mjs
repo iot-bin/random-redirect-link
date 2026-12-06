@@ -1,5 +1,6 @@
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import {
+  DeleteCommand,
   DynamoDBDocumentClient,
   GetCommand,
   PutCommand,
@@ -13,6 +14,8 @@ const client = DynamoDBDocumentClient.from(new DynamoDBClient({ region: process.
 const pk = 'WS#' + process.env.WORKSPACE_ID;
 const table = process.env.CONFIG_TABLE;
 const auditRetentionDays = Number(process.env.AUDIT_RETENTION_DAYS ?? 30);
+const MAX_AUDIT_PAGES = 5;
+const FILTERED_AUDIT_PAGE_SIZE = 200;
 const strip = (item) =>
   item && Object.fromEntries(Object.entries(item).filter(([k]) => !['pk', 'sk'].includes(k)));
 export const repository = {
@@ -37,6 +40,27 @@ export const repository = {
                   ExpressionAttributeNames: { '#v': 'version' },
                   ExpressionAttributeValues: { ':v': expectedVersion },
                 }),
+        }),
+      );
+    } catch (e) {
+      if (e.name === 'ConditionalCheckFailedException')
+        throw new HttpError(409, 'VERSION_CONFLICT');
+      throw e;
+    }
+  },
+  async delete(sk, expectedVersion) {
+    try {
+      await client.send(
+        new DeleteCommand({
+          TableName: table,
+          Key: { pk, sk },
+          ...(expectedVersion === undefined
+            ? {}
+            : {
+                ConditionExpression: '#v = :v',
+                ExpressionAttributeNames: { '#v': 'version' },
+                ExpressionAttributeValues: { ':v': expectedVersion },
+              }),
         }),
       );
     } catch (e) {
@@ -76,16 +100,40 @@ export const repository = {
       }),
     );
   },
-  async listAudit(now = Date.now()) {
-    const r = await client.send(
-      new QueryCommand({
-        TableName: process.env.AUDIT_TABLE,
-        KeyConditionExpression: 'pk = :pk AND sk >= :cutoff',
-        ExpressionAttributeValues: { ':pk': pk, ':cutoff': auditCutoff(now, auditRetentionDays) },
-        ScanIndexForward: false,
-        Limit: 100,
-      }),
-    );
-    return r.Items.map(strip);
+  // Newest first. Filters run server-side, so one page may need several bounded queries.
+  async listAudit({ now = Date.now(), limit, startSk, actor, targetId } = {}) {
+    const names = {};
+    const values = { ':pk': pk, ':cutoff': auditCutoff(now, auditRetentionDays) };
+    const filters = [];
+    for (const [field, value] of Object.entries({ actor, targetId })) {
+      if (!value) continue;
+      names['#' + field] = field;
+      values[':' + field] = value;
+      filters.push('#' + field + ' = :' + field);
+    }
+    const entries = [];
+    let key = startSk ? { pk, sk: startSk } : undefined;
+    for (let page = 0; page < MAX_AUDIT_PAGES; page++) {
+      const r = await client.send(
+        new QueryCommand({
+          TableName: process.env.AUDIT_TABLE,
+          KeyConditionExpression: 'pk = :pk AND sk >= :cutoff',
+          ...(filters.length
+            ? { FilterExpression: filters.join(' AND '), ExpressionAttributeNames: names }
+            : {}),
+          ExpressionAttributeValues: values,
+          ScanIndexForward: false,
+          Limit: filters.length ? FILTERED_AUDIT_PAGE_SIZE : limit - entries.length,
+          ExclusiveStartKey: key,
+        }),
+      );
+      entries.push(...r.Items);
+      key = r.LastEvaluatedKey;
+      if (!key || entries.length >= limit) break;
+    }
+    // Over-read filtered pages resume after the last entry actually returned.
+    const page = entries.slice(0, limit);
+    const nextSk = entries.length > limit ? page.at(-1).sk : (key?.sk ?? null);
+    return { entries: page.map(strip), nextSk };
   },
 };

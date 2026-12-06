@@ -132,13 +132,13 @@ Resources:
         - Version: '2012-10-17'
           Statement:
             - Effect: Allow
-              Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:Query]
+              Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:DeleteItem, dynamodb:Query]
               Resource: !GetAtt Configuration.Arn
             - Effect: Allow
               Action: [dynamodb:PutItem, dynamodb:Query]
               Resource: !GetAtt Audit.Arn
             - Effect: Allow
-              Action: [cognito-idp:AdminGetUser, cognito-idp:AdminCreateUser]
+              Action: [cognito-idp:AdminGetUser, cognito-idp:AdminCreateUser, cognito-idp:AdminDeleteUser]
               Resource: !GetAtt Users.Arn
             - Effect: Allow
               Action: execute-api:Invoke

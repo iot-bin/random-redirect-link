@@ -1,3 +1,4 @@
+const SUB_PATTERN = /^[a-f0-9-]{36}$/i;
 export class HttpError extends Error {
   constructor(status, code) {
     super(code);
@@ -95,7 +96,7 @@ export function validateConfig(input, apiIds) {
 export function validateMember(input, config) {
   if (
     typeof input.sub !== 'string' ||
-    !/^[a-f0-9-]{36}$/i.test(input.sub) ||
+    !SUB_PATTERN.test(input.sub) ||
     typeof input.active !== 'boolean' ||
     !['admin', 'member'].includes(input.role) ||
     !Number.isInteger(input.version) ||
@@ -118,3 +119,16 @@ export function validateMember(input, config) {
     version: input.version + 1,
   };
 }
+export function validateMemberRemoval(input) {
+  if (
+    typeof input.sub !== 'string' ||
+    !SUB_PATTERN.test(input.sub) ||
+    !Number.isInteger(input.version) ||
+    input.version < 1
+  )
+    fail(400, 'INVALID_MEMBER');
+  return { sub: input.sub, version: input.version };
+}
+// Grants that point at environments no longer present in the configuration.
+export const staleGrantIds = (member, config) =>
+  Object.keys(member?.grants ?? {}).filter((id) => !config.targets.some((t) => t.id === id));

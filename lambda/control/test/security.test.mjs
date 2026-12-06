@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createHandler } from '../src/index.mjs';
-import { validateConfig } from '../src/domain.mjs';
+import { createHandler, parseApiIds } from '../src/index.mjs';
+import { HttpError, validateConfig } from '../src/domain.mjs';
 const sub = '11111111-1111-4111-8111-111111111111';
+const invitedSub = '22222222-2222-4222-8222-222222222222';
 const target = {
   id: 'aws-01',
   name: 'One',
@@ -17,7 +18,7 @@ const configuration = {
   targets: [target],
   defaultTargetId: 'aws-01',
 };
-function fixture(role = 'member', grant = 'viewer') {
+function fixture(role = 'member', grant = 'viewer', options = {}) {
   const records = new Map([
     ['CONFIG', structuredClone(configuration)],
     ['MEMBER#' + sub, { sub, active: true, role, grants: { 'aws-01': grant }, version: 1 }],
@@ -29,20 +30,33 @@ function fixture(role = 'member', grant = 'viewer') {
     get: async (k) => records.get(k),
     put: async (k, v, expected) => {
       if (expected !== undefined && (records.get(k)?.version ?? 0) !== expected)
-        throw Object.assign(new Error('conflict'), { name: 'ConditionalCheckFailedException' });
+        throw new HttpError(409, 'VERSION_CONFLICT');
       records.set(k, v);
     },
+    delete: async (k, expected) => {
+      if (expected !== undefined && records.get(k)?.version !== expected)
+        throw new HttpError(409, 'VERSION_CONFLICT');
+      records.delete(k);
+    },
     audit: async (a) => audit.push(a),
-    listMembers: async () => [],
-    listAudit: async () => audit,
+    listMembers: async () =>
+      [...records].filter(([k]) => k.startsWith('MEMBER#')).map(([, v]) => v),
+    listAudit: async () => ({ entries: audit, nextSk: null }),
   };
+  const users = {
+    exists: async () => true,
+    invite: async () => ({ sub: invitedSub, created: true }),
+    remove: async (removedSub) => removed.push(removedSub),
+    ...options.users,
+  };
+  const removed = [];
   const handler = createHandler({
     db,
     upstream: async (...args) => {
       calls.push(args);
       return { statusCode: 200, payload: { ok: true } };
     },
-    users: { exists: async () => true },
+    users,
     apiIds: ['abc123'],
     region: 'ap-southeast-1',
     clientId: 'client',
@@ -70,7 +84,7 @@ function fixture(role = 'member', grant = 'viewer') {
       },
     },
   });
-  return { handler, event, records, calls, audit, db };
+  return { handler, event, records, calls, audit, db, removed };
 }
 test('rejects absent authorizer, ID tokens, wrong clients and missing expiry', async () => {
   const f = fixture();
@@ -241,4 +255,139 @@ test('configuration rejects missing or incorrectly typed identifiers', () => {
     }
   }
   assert.throws(() => validateConfig({ ...configuration, defaultTargetId: 42 }, ['abc123']));
+});
+
+test('inviting an existing member returns a conflict without touching Cognito', async () => {
+  const f = fixture('admin', 'editor', {
+    users: { invite: async () => ({ sub, created: false }) },
+  });
+  const r = await f.handler(f.event('POST', '/members', { email: 'owner@example.com' }));
+  assert.equal(r.statusCode, 409);
+  assert.equal(JSON.parse(r.body).code, 'MEMBER_EXISTS');
+  assert.deepEqual(f.removed, []);
+});
+test('inviting an orphaned Cognito account adopts it as a member', async () => {
+  const f = fixture('admin', 'editor', {
+    users: { invite: async () => ({ sub: invitedSub, created: false }) },
+  });
+  const r = await f.handler(f.event('POST', '/members', { email: ' new@example.com ' }));
+  assert.equal(r.statusCode, 200);
+  assert.equal(f.records.get('MEMBER#' + invitedSub).email, 'new@example.com');
+  assert.equal(f.audit.at(-1).subject, invitedSub);
+});
+test('a failed membership write rolls back the Cognito account it created', async () => {
+  const f = fixture('admin', 'editor');
+  const put = f.db.put;
+  f.db.put = async (k, ...rest) => {
+    if (k.startsWith('MEMBER#'))
+      throw Object.assign(new Error('boom'), { name: 'InternalServerError' });
+    return put(k, ...rest);
+  };
+  const r = await f.handler(f.event('POST', '/members', { email: 'new@example.com' }));
+  assert.equal(r.statusCode, 503);
+  assert.deepEqual(f.removed, [invitedSub]);
+});
+test('admins can remove members, but never the owner or themselves', async () => {
+  const f = fixture('admin', 'editor');
+  f.records.set('MEMBER#' + invitedSub, {
+    sub: invitedSub,
+    active: true,
+    role: 'member',
+    grants: {},
+    version: 3,
+  });
+  f.records.set('PREF#' + invitedSub, { pageSize: 25 });
+  assert.equal(
+    (await f.handler(f.event('DELETE', '/members', { sub: invitedSub, version: 2 }))).statusCode,
+    409,
+  );
+  assert.ok(f.records.has('MEMBER#' + invitedSub));
+  assert.equal(
+    (await f.handler(f.event('DELETE', '/members', { sub: invitedSub, version: 3 }))).statusCode,
+    200,
+  );
+  assert.ok(!f.records.has('MEMBER#' + invitedSub));
+  assert.ok(!f.records.has('PREF#' + invitedSub));
+  assert.deepEqual(f.removed, [invitedSub]);
+  const self = await f.handler(f.event('DELETE', '/members', { sub, version: 1 }));
+  assert.equal(JSON.parse(self.body).code, 'OWNER_PROTECTED');
+  assert.equal(
+    (await f.handler(f.event('DELETE', '/members', { sub: 'nope', version: 1 }))).statusCode,
+    400,
+  );
+});
+test('members cannot remove other members', async () => {
+  const f = fixture('member', 'editor');
+  assert.equal(
+    (await f.handler(f.event('DELETE', '/members', { sub: invitedSub, version: 1 }))).statusCode,
+    403,
+  );
+  assert.deepEqual(f.removed, []);
+});
+test('removing an environment prunes grants so a re-added ID starts without access', async () => {
+  const f = fixture('admin', 'editor');
+  f.records.set('MEMBER#' + invitedSub, {
+    sub: invitedSub,
+    active: true,
+    role: 'member',
+    grants: { 'aws-01': 'viewer', 'aws-02': 'editor' },
+    version: 1,
+  });
+  f.records.get('CONFIG').targets.push({ ...target, id: 'aws-02' });
+  const next = { ...configuration, targets: [target], version: 1 };
+  assert.equal((await f.handler(f.event('PUT', '/config', next))).statusCode, 200);
+  assert.deepEqual(f.records.get('MEMBER#' + invitedSub).grants, { 'aws-01': 'viewer' });
+  assert.equal(f.records.get('MEMBER#' + invitedSub).version, 2);
+});
+test('successful Cognito lookups are cached, failed ones are not', async () => {
+  let lookups = 0;
+  let enabled = true;
+  let time = 1000000;
+  const f = fixture();
+  const handler = createHandler({
+    db: f.db,
+    users: { exists: async () => (lookups++, enabled) },
+    clientId: 'client',
+    issuer: 'issuer',
+    identityCacheMs: 60000,
+    now: () => time,
+  });
+  await handler(f.event());
+  await handler(f.event());
+  assert.equal(lookups, 1);
+  enabled = false;
+  time += 60001;
+  assert.equal((await handler(f.event('GET', '/me', undefined, { exp: 5000 }))).statusCode, 403);
+  assert.equal((await handler(f.event('GET', '/me', undefined, { exp: 5000 }))).statusCode, 403);
+  assert.equal(lookups, 3);
+});
+test('audit listing is paginated and validates its query', async () => {
+  const f = fixture('admin', 'editor');
+  const queries = [];
+  f.db.listAudit = async (query) => (
+    queries.push(query),
+    { entries: [], nextSk: '2026-01-01#a#result' }
+  );
+  const request = (query) => ({ ...f.event('GET', '/audit'), queryStringParameters: query });
+  const first = JSON.parse(
+    (await f.handler(request({ limit: '10', actor: invitedSub, targetId: 'aws-01' }))).body,
+  );
+  assert.equal(queries[0].limit, 10);
+  assert.equal(queries[0].actor, invitedSub);
+  assert.equal(queries[0].targetId, 'aws-01');
+  await f.handler(request({ cursor: first.nextCursor }));
+  assert.equal(queries[1].startSk, '2026-01-01#a#result');
+  assert.equal(queries[1].limit, 50);
+  for (const query of [
+    { limit: '0' },
+    { limit: '101' },
+    { cursor: 'bad cursor' },
+    { cursor: 'e30' },
+    { actor: 'x' },
+  ])
+    assert.equal((await f.handler(request(query))).statusCode, 400);
+});
+test('empty API ID entries are ignored', () => {
+  assert.deepEqual(parseApiIds(''), []);
+  assert.deepEqual(parseApiIds(' abc123 ,,def456'), ['abc123', 'def456']);
 });
