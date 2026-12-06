@@ -2,7 +2,6 @@ import type { Metadata } from 'next';
 import { Geist, Geist_Mono } from 'next/font/google';
 import { cookies, headers } from 'next/headers';
 import '@/app/globals.css';
-import '@/app/styles/console.css';
 import { LocaleProvider } from '@/lib/i18n/LocaleProvider';
 import { LOCALE_COOKIE, normalizeLocale } from '@/lib/i18n/config';
 import { getSiteSettings } from '@/lib/api-targets';
@@ -37,23 +36,24 @@ export async function generateMetadata(): Promise<Metadata> {
         { url: '/favicon-32x32.png?v=2', sizes: '32x32', type: 'image/png' },
       ],
       shortcut: [{ url: '/favicon.ico?v=2', type: 'image/x-icon' }],
-      apple: [
-        { url: '/apple-touch-icon.png?v=2', sizes: '180x180', type: 'image/png' },
-      ],
+      apple: [{ url: '/apple-touch-icon.png?v=2', sizes: '180x180', type: 'image/png' }],
     },
     manifest: '/site.webmanifest',
   };
 }
 
-export default async function RootLayout({
-  children,
-}: Readonly<{ children: React.ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const [cookieStore, requestHeaders] = await Promise.all([cookies(), headers()]);
   const locale = normalizeLocale(cookieStore.get(LOCALE_COOKIE)?.value);
   const nonce = requestHeaders.get('x-nonce') ?? undefined;
 
   return (
-    <html lang={locale} data-theme="light" suppressHydrationWarning>
+    <html
+      lang={locale}
+      data-theme="light"
+      className={`${geistSans.variable} ${geistMono.variable}`}
+      suppressHydrationWarning
+    >
       <head>
         <script
           id="theme-initialization"
@@ -61,7 +61,7 @@ export default async function RootLayout({
           dangerouslySetInnerHTML={{ __html: themeInitializationScript }}
         />
       </head>
-      <body className={`${geistSans.variable} ${geistMono.variable}`}>
+      <body>
         <LocaleProvider initialLocale={locale}>{children}</LocaleProvider>
         <SpeedInsights />
       </body>

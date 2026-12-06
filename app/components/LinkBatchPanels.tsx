@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import type { LinkBatchAction, LinkBatchFailure } from '@/lib/link-types';
 import { translateApiError } from '@/lib/i18n/errors';
 import { useLocale } from '@/lib/i18n/LocaleProvider';
+import { CloseIcon, PowerIcon, RestoreIcon, TrashIcon } from './Icons';
 
 export type BatchFeedback =
   | {
@@ -37,52 +38,60 @@ export function LinkBulkToolbar({
 }) {
   const { t } = useLocale();
   return (
-    <div className="bulk-toolbar" role="region" aria-label={t('manager.bulkRegion')}>
-      <div>
-        <strong>{t('manager.selectedCount', { count: selectedCount })}</strong>
-        <button className="bulk-clear-button" type="button" disabled={disabled} onClick={onClear}>
-          {t('manager.clearSelection')}
-        </button>
-      </div>
-      <div className="bulk-actions">
+    <div className="bulk-bar" role="region" aria-label={t('manager.bulkRegion')}>
+      <strong className="bulk-count">{t('manager.selectedCount', { count: selectedCount })}</strong>
+      <span className="bulk-divider" aria-hidden="true" />
+      {view === 'trash' ? (
         <button
-          className="button button-secondary"
+          className="button button-sm button-on-dark"
           type="button"
           disabled={disabled}
-          hidden={view === 'trash'}
-          onClick={() => onAction('enable')}
+          onClick={() => onAction('restore')}
         >
-          {batchAction === 'enable' ? t('manager.enabling') : t('manager.bulkEnable')}
+          <RestoreIcon />
+          {t('life.restore')}
         </button>
-        <button
-          className="button button-secondary"
-          type="button"
-          disabled={disabled}
-          hidden={view === 'trash'}
-          onClick={() => onAction('disable')}
-        >
-          {batchAction === 'disable' ? t('manager.disabling') : t('manager.bulkDisable')}
-        </button>
-        <button
-          className="button button-danger"
-          type="button"
-          disabled={disabled}
-          hidden={view === 'trash'}
-          onClick={() => onAction('delete')}
-        >
-          {batchAction === 'delete' ? t('manager.deleting') : t('manager.bulkDelete')}
-        </button>
-        {view === 'trash' ? (
+      ) : (
+        <>
           <button
-            className="button button-primary"
+            className="button button-sm button-on-dark"
             type="button"
             disabled={disabled}
-            onClick={() => onAction('restore')}
+            onClick={() => onAction('enable')}
           >
-            {t('life.restore')}
+            <PowerIcon />
+            {batchAction === 'enable' ? t('manager.enabling') : t('manager.bulkEnable')}
           </button>
-        ) : null}
-      </div>
+          <button
+            className="button button-sm button-on-dark"
+            type="button"
+            disabled={disabled}
+            onClick={() => onAction('disable')}
+          >
+            <PowerIcon />
+            {batchAction === 'disable' ? t('manager.disabling') : t('manager.bulkDisable')}
+          </button>
+          <button
+            className="button button-sm button-on-dark is-danger"
+            type="button"
+            disabled={disabled}
+            onClick={() => onAction('delete')}
+          >
+            <TrashIcon />
+            {batchAction === 'delete' ? t('manager.deleting') : t('manager.bulkDelete')}
+          </button>
+        </>
+      )}
+      <button
+        className="icon-button icon-button-sm button-on-dark"
+        type="button"
+        disabled={disabled}
+        onClick={onClear}
+        aria-label={t('manager.clearSelection')}
+        title={t('manager.clearSelection')}
+      >
+        <CloseIcon />
+      </button>
     </div>
   );
 }
@@ -111,11 +120,13 @@ export function LinkBatchDeleteConfirmation({
   }, [paths.length]);
 
   return (
-    <div className="batch-confirmation" role="alert" ref={confirmationRef} tabIndex={-1}>
+    <div className="confirm-box" role="alert" ref={confirmationRef} tabIndex={-1}>
       <div>
         <strong>{t('manager.batchDeleteReviewTitle')}</strong>
-        <p>{targetName}</p>
-        <p>{t('manager.batchDeleteConfirm', { count: paths.length })}</p>
+        <p>
+          {targetName ? <span className="tag">{targetName}</span> : null}{' '}
+          {t('manager.batchDeleteConfirm', { count: paths.length })}
+        </p>
         <ul className="batch-path-list">
           {paths.slice(0, PREVIEW_COUNT).map((path) => (
             <li key={path}>{path}</li>
@@ -125,7 +136,7 @@ export function LinkBatchDeleteConfirmation({
           <p>{t('manager.batchMorePaths', { count: paths.length - PREVIEW_COUNT })}</p>
         ) : null}
       </div>
-      <div className="batch-confirmation-actions">
+      <div className="button-row">
         <button className="button button-danger" type="button" onClick={onConfirm}>
           {t('manager.batchConfirmDelete')}
         </button>
@@ -162,10 +173,10 @@ export function LinkBatchFeedback({
     <div
       className={
         feedback.kind === 'uncertain'
-          ? 'batch-feedback is-uncertain'
+          ? 'alert alert-warning batch-feedback'
           : hasFailures
-            ? 'batch-feedback has-failures'
-            : 'batch-feedback is-success'
+            ? 'alert alert-error batch-feedback'
+            : 'alert alert-success batch-feedback'
       }
       role={feedback.kind === 'uncertain' || hasFailures ? 'alert' : 'status'}
     >
@@ -185,7 +196,7 @@ export function LinkBatchFeedback({
                 })}
           </p>
         </div>
-        <button className="bulk-clear-button" type="button" onClick={onDismiss}>
+        <button className="link-button" type="button" onClick={onDismiss}>
           {t('manager.batchDismiss')}
         </button>
       </div>
@@ -208,7 +219,7 @@ export function LinkBatchFeedback({
             </p>
           ) : null}
           <button
-            className="button button-secondary"
+            className="button button-secondary button-sm"
             type="button"
             disabled={retryDisabled}
             onClick={() =>

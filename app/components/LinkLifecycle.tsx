@@ -1,8 +1,10 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useLocale } from '@/lib/i18n/LocaleProvider';
 import { linkState } from '@/lib/link-lifecycle';
 import type { LinkRecord } from '@/lib/link-types';
+import { ClockIcon } from './Icons';
+
 export function useLifecycleClock() {
   const [now, setNow] = useState(0);
   useEffect(() => {
@@ -18,54 +20,74 @@ export function useLifecycleClock() {
   }, []);
   return now;
 }
+
 export function LifecycleBadge({ record }: { record: LinkRecord }) {
   const { t } = useLocale();
   const now = useLifecycleClock();
   const state = linkState(record, now);
   return (
-    <span className={'status-badge life-' + state}>
+    <span className={now ? `badge badge-${state}` : 'badge badge-neutral'}>
       {now ? t(`life.${state}`) : '—'}
     </span>
   );
 }
-export function LifecycleDates({ record }: { record: LinkRecord }) {
-  const { locale, t } = useLocale();
-  const formatter = new Intl.DateTimeFormat(locale, {
-    timeZone: 'Asia/Singapore',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  });
-  const dates = record.deletedAt
+
+function lifecycleEntries(record: LinkRecord) {
+  const entries = record.deletedAt
     ? ([
         ['deletedAt', record.deletedAt],
-        [
-          'purgeAt',
-          record.purgeAt
-            ? new Date(record.purgeAt * 1000).toISOString()
-            : undefined,
-        ],
+        ['purgeAt', record.purgeAt ? new Date(record.purgeAt * 1000).toISOString() : undefined],
       ] as const)
     : ([
         ['startsAt', record.startsAt],
         ['expiresAt', record.expiresAt],
       ] as const);
-  if (!dates.some(([, value]) => value && Number.isFinite(Date.parse(value)))) return null;
+  return entries.filter(
+    (entry): entry is [(typeof entries)[number][0], string] =>
+      Boolean(entry[1]) && Number.isFinite(Date.parse(entry[1] as string)),
+  );
+}
+
+/** Schedule or recycle-bin dates in Singapore time (UTC+8). */
+export function LifecycleDates({
+  record,
+  compact = false,
+}: {
+  record: LinkRecord;
+  compact?: boolean;
+}) {
+  const { locale, t } = useLocale();
+  const formatter = useMemo(
+    () =>
+      new Intl.DateTimeFormat(locale, {
+        timeZone: 'Asia/Singapore',
+        year: compact ? undefined : 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: compact ? undefined : '2-digit',
+      }),
+    [compact, locale],
+  );
+  const entries = lifecycleEntries(record);
+  if (!entries.length) return null;
   return (
-    <div className="lifecycle-dates">
-      {dates.map(([key, value]) =>
-        value && Number.isFinite(Date.parse(value)) ? (
-          <small key={key}>
-            {t(`life.${key}`)}: {formatter.format(new Date(value))} UTC+8
-          </small>
-        ) : null,
-      )}
+    <div className={compact ? 'lifecycle-dates is-compact' : 'lifecycle-dates'}>
+      {entries.map(([key, value]) => (
+        <small key={key} title={`${t(`life.${key}`)} ${value}`}>
+          <ClockIcon size={12} />
+          <span>{t(`life.${key}`)}</span>
+          <span className="lifecycle-date">
+            {formatter.format(new Date(value))}
+            {compact ? '' : ' UTC+8'}
+          </span>
+        </small>
+      ))}
     </div>
   );
 }
+
 export function ScheduleFields({
   id,
   startsAt,
@@ -84,19 +106,33 @@ export function ScheduleFields({
   const { t } = useLocale();
   return (
     <fieldset className="schedule-fields" disabled={disabled}>
-      <legend>{t('life.schedule')}</legend>
+      <legend className="field-label">{t('life.schedule')}</legend>
       <p className="field-help" id={id + '-help'}>
         {t('life.timeHelp')}
       </p>
-      <div className="edit-link-grid">
+      <div className="form-grid">
         {(
           [
             ['startsAt', startsAt, onStart],
             ['expiresAt', expiresAt, onExpiry],
           ] as const
         ).map(([key, value, change]) => (
-          <div className="form-field" key={key}>
-            <label htmlFor={id + key}>{t(`life.${key}`)}</label>
+          <div className="field" key={key}>
+            <div className="field-label-row">
+              <label className="field-label" htmlFor={id + key}>
+                {t(`life.${key}`)}
+              </label>
+              {value ? (
+                <button
+                  className="link-button"
+                  type="button"
+                  aria-label={`${t('life.clear')} ${t(`life.${key}`)}`}
+                  onClick={() => change('')}
+                >
+                  {t('life.clear')}
+                </button>
+              ) : null}
+            </div>
             <input
               id={id + key}
               type="datetime-local"
@@ -105,15 +141,6 @@ export function ScheduleFields({
               aria-describedby={id + '-help'}
               onChange={(event) => change(event.target.value)}
             />
-            {value ? (
-              <button
-                className="bulk-clear-button"
-                type="button"
-                onClick={() => change('')}
-              >
-                {t('life.clear')} {t(`life.${key}`)}
-              </button>
-            ) : null}
           </div>
         ))}
       </div>

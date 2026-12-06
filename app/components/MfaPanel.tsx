@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { useLocale } from '@/lib/i18n/LocaleProvider';
 import { controlCopy } from '@/lib/control-copy';
+import { ShieldIcon } from './Icons';
 
 export function MfaPanel() {
   const { locale } = useLocale();
@@ -16,37 +17,122 @@ export function MfaPanel() {
   useEffect(() => {
     const controller = new AbortController();
     fetch('/api/auth/mfa', { cache: 'no-store', signal: controller.signal })
-      .then(async r => {
-        if (!r.ok) throw new Error();
-        const data = await r.json();
-        if (!controller.signal.aborted) { setEnabled(data.enabled); setFailed(false); }
+      .then(async (response) => {
+        if (!response.ok) throw new Error();
+        const data = await response.json();
+        if (!controller.signal.aborted) {
+          setEnabled(data.enabled);
+          setFailed(false);
+        }
       })
-      .catch(() => { if (!controller.signal.aborted) setFailed(true); });
+      .catch(() => {
+        if (!controller.signal.aborted) setFailed(true);
+      });
     return () => controller.abort();
   }, [revision]);
 
   async function submit(action: string) {
-    setBusy(true); setFailed(false);
+    setBusy(true);
+    setFailed(false);
     try {
-      const r = await fetch('/api/auth/mfa', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, code }) });
-      if (!r.ok) throw new Error();
-      const data = await r.json();
-      setSecret(data.secret ?? ''); setCode('');
-      if (data.enabled) { setEnabled(true); setRevision(v => v + 1); }
-    } catch { setFailed(true); } finally { setBusy(false); }
+      const response = await fetch('/api/auth/mfa', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, code }),
+      });
+      if (!response.ok) throw new Error();
+      const data = await response.json();
+      setSecret(data.secret ?? '');
+      setCode('');
+      if (data.enabled) {
+        setEnabled(true);
+        setRevision((value) => value + 1);
+      }
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
   }
 
-  return <section className="panel control-panel mfa-panel">
-    <div className="control-heading">
-      <div><h2>{c.mfa}</h2><p>{enabled ? c.mfaEnabledHelp : c.mfaDescription}</p></div>
-      {enabled !== null ? <span className={'control-badge' + (enabled ? ' is-enabled' : '')}>{enabled ? c.mfaEnabled : c.mfaDisabled}</span> : null}
-    </div>
-    {failed ? <div className="control-actions"><p role="alert">{c.failed}</p><button className="button" onClick={() => setRevision(v => v + 1)}>{c.reload}</button></div> : null}
-    {enabled === null && !failed ? <p role="status">{c.loading}</p> : null}
-    {enabled === false && (secret ? <form className="mfa-enrollment" onSubmit={e => { e.preventDefault(); void submit('verify'); }}>
-      <p>{c.mfaHelp}</p><code>{secret}</code>
-      <label>{c.code}<input className="control-input" inputMode="numeric" autoComplete="one-time-code" value={code} onChange={e => setCode(e.target.value)} required pattern="[0-9]{6}" maxLength={6} /></label>
-      <div className="control-actions"><button className="button button-primary" disabled={busy}>{c.verify}</button></div>
-    </form> : <div className="control-actions"><button className="button" disabled={busy} onClick={() => void submit('setup')}>{c.setup}</button></div>)}
-  </section>;
+  return (
+    <section className="card" aria-labelledby="mfa-title">
+      <header className="card-header">
+        <div className="card-header-icon">
+          <span className="icon-tile" aria-hidden="true">
+            <ShieldIcon />
+          </span>
+          <div>
+            <h2 className="card-title" id="mfa-title">
+              {c.mfa}
+            </h2>
+            <p className="card-description">{enabled ? c.mfaEnabledHelp : c.mfaDescription}</p>
+          </div>
+        </div>
+        {enabled !== null ? (
+          <span className={enabled ? 'badge badge-active' : 'badge badge-disabled'}>
+            {enabled ? c.mfaEnabled : c.mfaDisabled}
+          </span>
+        ) : null}
+      </header>
+
+      {failed || enabled === null || enabled === false ? (
+        <div className="card-body">
+          {failed ? (
+            <div className="alert alert-error alert-inline" role="alert">
+              <span>{c.failed}</span>
+              <button
+                className="button button-secondary button-sm"
+                onClick={() => setRevision((v) => v + 1)}
+              >
+                {c.reload}
+              </button>
+            </div>
+          ) : enabled === null ? (
+            <p className="muted" role="status">
+              {c.loading}
+            </p>
+          ) : secret ? (
+            <form
+              className="mfa-enrollment"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void submit('verify');
+              }}
+            >
+              <p className="muted">{c.mfaHelp}</p>
+              <code className="secret">{secret}</code>
+              <div className="inline-form">
+                <label className="field">
+                  <span className="sr-only">{c.code}</span>
+                  <input
+                    className="mono otp-input"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    placeholder="000000"
+                    value={code}
+                    onChange={(event) => setCode(event.target.value)}
+                    required
+                    pattern="[0-9]{6}"
+                    maxLength={6}
+                  />
+                </label>
+                <button className="button button-primary" disabled={busy}>
+                  {c.verify}
+                </button>
+              </div>
+            </form>
+          ) : (
+            <button
+              className="button button-secondary"
+              disabled={busy}
+              onClick={() => void submit('setup')}
+            >
+              {c.setup}
+            </button>
+          )}
+        </div>
+      ) : null}
+    </section>
+  );
 }

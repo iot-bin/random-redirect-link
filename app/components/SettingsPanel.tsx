@@ -2,18 +2,9 @@
 
 import { useRouter } from 'next/navigation';
 import { DropdownSelect } from '@/app/components/DropdownSelect';
-import {
-  type ThemePreference,
-  useTheme,
-} from '@/app/components/ThemeProvider';
-import {
-  PAGE_SIZE_OPTIONS,
-  type PageSize,
-} from '@/lib/console-preferences';
-import {
-  SUPPORTED_LOCALES,
-  type Locale,
-} from '@/lib/i18n/config';
+import { type ThemePreference, useTheme } from '@/app/components/ThemeProvider';
+import { PAGE_SIZE_OPTIONS, type PageSize } from '@/lib/console-preferences';
+import { SUPPORTED_LOCALES, type Locale } from '@/lib/i18n/config';
 import { useLocale } from '@/lib/i18n/LocaleProvider';
 import type { PublicApiTarget } from '@/lib/link-types';
 
@@ -56,17 +47,20 @@ export function SettingsPanel({
   }));
 
   return (
-    <section className="panel settings-panel" aria-labelledby="settings-title">
-      <div className="panel-heading settings-heading">
-        <p className="eyebrow">{t('settings.eyebrow')}</p>
-        <h2 id="settings-title">{t('settings.title')}</h2>
-        <p>{t('settings.description')}</p>
-      </div>
+    <section className="card" aria-labelledby="settings-title">
+      <header className="card-header">
+        <div>
+          <h2 className="card-title" id="settings-title">
+            {t('settings.title')}
+          </h2>
+          <p className="card-description">{t('settings.description')}</p>
+        </div>
+      </header>
 
       <div className="settings-list">
         <div className="settings-row">
           <div>
-            <span className="dropdown-field-title" id="settings-environment-label">
+            <span className="field-label" id="settings-environment-label">
               {t('settings.defaultEnvironment')}
             </span>
             <p>{t('settings.defaultEnvironmentDescription')}</p>
@@ -83,7 +77,7 @@ export function SettingsPanel({
 
         <div className="settings-row">
           <div>
-            <span className="dropdown-field-title">{t('settings.language')}</span>
+            <span className="field-label">{t('settings.language')}</span>
             <p>{t('settings.languageDescription')}</p>
           </div>
           <DropdownSelect<Locale>
@@ -100,7 +94,7 @@ export function SettingsPanel({
 
         <div className="settings-row">
           <div>
-            <span className="dropdown-field-title">{t('settings.theme')}</span>
+            <span className="field-label">{t('settings.theme')}</span>
             <p>{t('settings.themeDescription')}</p>
           </div>
           <DropdownSelect<ThemePreference>
@@ -114,7 +108,7 @@ export function SettingsPanel({
 
         <div className="settings-row">
           <div>
-            <span className="dropdown-field-title">{t('settings.pageSize')}</span>
+            <span className="field-label">{t('settings.pageSize')}</span>
             <p>{t('settings.pageSizeDescription')}</p>
           </div>
           <DropdownSelect

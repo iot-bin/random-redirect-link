@@ -220,8 +220,8 @@ export function LinkManagerPanel({
     [],
   );
 
-  async function applyPrefix(reset = false) {
-    const options = reset ? defaultSearchOptions : searchOptions;
+  async function applyPrefix(reset = false, override?: SearchOptions) {
+    const options = reset ? defaultSearchOptions : (override ?? searchOptions);
     let prefix = reset ? '' : searchInput.trim();
     if (options.match === 'prefix') prefix = normalizeLinkPrefix(prefix);
     if (options.match === 'exact') prefix = normalizeLinkPath(prefix);
@@ -478,72 +478,103 @@ export function LinkManagerPanel({
   const batchControlsDisabled = !target?.canWrite || batchAction !== null || listLoading;
   const emptyMessage = nextCursor ? t('manager.searchContinue') : t('manager.noMatches');
 
+  const refreshButton = (
+    <button
+      className="icon-button"
+      type="button"
+      title={t('manager.refresh')}
+      aria-label={t('manager.refresh')}
+      disabled={listLoading || !target}
+      onClick={() => void requestPage(cursorStack[cursorStack.length - 1] ?? null, activePrefix)}
+    >
+      <RefreshIcon className={listLoading ? 'is-spinning' : undefined} />
+    </button>
+  );
+
   return (
-    <div className="manager-workspace">
-      <LinkSearchForm
-        view={view}
-        searchInput={searchInput}
-        onSearchInputChange={setSearchInput}
-        searchOptions={searchOptions}
-        onSearchOptionsChange={setSearchOptions}
-        searchError={searchError}
-        listLoading={listLoading}
-        mutating={mutating}
-        hasTarget={Boolean(target)}
-        onSubmit={() => void applyPrefix()}
-        onReset={() => void applyPrefix(true)}
-      />
+    <div className="manager">
+      <section className="card list-card" aria-labelledby="link-list-title" aria-busy={listLoading}>
+        <h2 id="link-list-title" className="sr-only">
+          {activePrefix
+            ? t('manager.prefixTitle', { prefix: activePrefix })
+            : view === 'trash'
+              ? t('life.trash')
+              : t('manager.allLinks')}
+        </h2>
+        <LinkSearchForm
+          view={view}
+          searchInput={searchInput}
+          onSearchInputChange={setSearchInput}
+          searchOptions={searchOptions}
+          onOptionsApply={(options) => void applyPrefix(false, options)}
+          searchError={selectedRecord ? '' : searchError}
+          listLoading={listLoading}
+          mutating={mutating}
+          hasTarget={Boolean(target)}
+          onSubmit={() => void applyPrefix()}
+          onReset={() => void applyPrefix(true)}
+          trailing={refreshButton}
+        />
 
-      {notice ? (
-        <div className="alert alert-success" role="status">
-          {notice}
-        </div>
-      ) : null}
-
-      <div className="manager-browser">
-        <section
-          className="panel link-browser-panel"
-          aria-labelledby="link-list-title"
-          aria-busy={listLoading}
-        >
-          <header className="link-browser-header">
-            <div>
-              <h2 id="link-list-title">
-                {activePrefix
-                  ? t('manager.prefixTitle', { prefix: activePrefix })
-                  : view === 'trash'
-                    ? t('life.trash')
-                    : t('manager.allLinks')}
-              </h2>
-              <p role="status">
-                {t('manager.pageSummary', {
-                  page: pageNumber,
-                  count: items.length,
-                })}
-              </p>
-            </div>
-            <button
-              className="icon-button"
-              type="button"
-              title={t('manager.refresh')}
-              aria-label={t('manager.refresh')}
-              disabled={listLoading || !target}
-              onClick={() =>
-                void requestPage(cursorStack[cursorStack.length - 1] ?? null, activePrefix)
-              }
-            >
-              <RefreshIcon />
-            </button>
-          </header>
-
-          {listError ? (
-            <div className="list-alert">
+        {notice || listError || batchFeedback ? (
+          <div className="list-notices">
+            {notice ? (
+              <div className="alert alert-success" role="status">
+                {notice}
+              </div>
+            ) : null}
+            {listError ? (
               <div className="alert alert-error" role="alert">
                 {listError}
               </div>
-            </div>
-          ) : null}
+            ) : null}
+            {batchFeedback ? (
+              <LinkBatchFeedback
+                feedback={batchFeedback}
+                retryDisabled={batchControlsDisabled}
+                onDismiss={() => setBatchFeedback(null)}
+                onRetry={(action, paths) => void runBatchAction(action, paths, true)}
+              />
+            ) : null}
+          </div>
+        ) : null}
 
+        <LinkList
+          items={items}
+          redirectBaseUrl={target?.redirectBaseUrl ?? ''}
+          selectedPath={selectedRecord?.path}
+          copiedPath={copiedPath}
+          loading={listLoading}
+          emptyMessage={emptyMessage}
+          selectedPaths={selectedPaths}
+          onSelect={showRecord}
+          onCopy={(record) => void copyShortUrl(record)}
+          selectionDisabled={!target?.canWrite}
+          onToggleSelection={toggleSelection}
+          onToggleAll={toggleAllVisible}
+        />
+
+        <LinkPagination
+          page={pageNumber}
+          count={items.length}
+          hasPrevious={cursorStack.length > 1}
+          hasNext={Boolean(nextCursor)}
+          loading={listLoading}
+          onPrevious={() => void handlePreviousPage()}
+          onNext={() => void handleNextPage()}
+        />
+      </section>
+
+      {selectedPaths.length > 0 || pendingDeletePaths.length > 0 ? (
+        <div className="bulk-dock">
+          {pendingDeletePaths.length > 0 ? (
+            <LinkBatchDeleteConfirmation
+              targetName={target?.name}
+              paths={pendingDeletePaths}
+              onConfirm={() => void runBatchAction('delete', pendingDeletePaths, true)}
+              onCancel={() => setPendingDeletePaths([])}
+            />
+          ) : null}
           {selectedPaths.length > 0 ? (
             <LinkBulkToolbar
               view={view}
@@ -557,66 +588,25 @@ export function LinkManagerPanel({
               onAction={(action) => void runBatchAction(action)}
             />
           ) : null}
+        </div>
+      ) : null}
 
-          {pendingDeletePaths.length > 0 ? (
-            <LinkBatchDeleteConfirmation
-              targetName={target?.name}
-              paths={pendingDeletePaths}
-              onConfirm={() => void runBatchAction('delete', pendingDeletePaths, true)}
-              onCancel={() => setPendingDeletePaths([])}
-            />
-          ) : null}
-
-          {batchFeedback ? (
-            <LinkBatchFeedback
-              feedback={batchFeedback}
-              retryDisabled={batchControlsDisabled}
-              onDismiss={() => setBatchFeedback(null)}
-              onRetry={(action, paths) => void runBatchAction(action, paths, true)}
-            />
-          ) : null}
-
-          <LinkList
-            items={items}
-            redirectBaseUrl={target?.redirectBaseUrl ?? ''}
-            selectedPath={selectedRecord?.path}
-            loading={listLoading}
-            emptyMessage={emptyMessage}
-            selectedPaths={selectedPaths}
-            onSelect={showRecord}
+      <DetailsDrawer open={Boolean(selectedRecord)} onClose={() => setSelectedRecord(null)}>
+        {selectedRecord ? (
+          <LinkDetailsPanel
+            key={`${target?.id ?? 'none'}:${selectedRecord.path}:${selectedRecord.updatedAt ?? ''}`}
+            target={target}
+            record={selectedRecord}
+            deleting={batchAction !== null}
+            updating={updatingPath === selectedRecord.path}
+            copied={copiedPath === selectedRecord.path}
             onCopy={(record) => void copyShortUrl(record)}
-            selectionDisabled={!target?.canWrite}
-            onToggleSelection={toggleSelection}
-            onToggleAll={toggleAllVisible}
+            onDelete={(record) => void deleteLink(record)}
+            onUpdate={updateLink}
+            updateError={searchError}
           />
-
-          <LinkPagination
-            page={pageNumber}
-            hasPrevious={cursorStack.length > 1}
-            hasNext={Boolean(nextCursor)}
-            loading={listLoading}
-            onPrevious={() => void handlePreviousPage()}
-            onNext={() => void handleNextPage()}
-          />
-        </section>
-
-        <DetailsDrawer open={Boolean(selectedRecord)} onClose={() => setSelectedRecord(null)}>
-          {selectedRecord ? (
-            <LinkDetailsPanel
-              key={`${target?.id ?? 'none'}:${selectedRecord?.path ?? 'empty'}:${selectedRecord?.updatedAt ?? ''}`}
-              target={target}
-              record={selectedRecord}
-              deleting={batchAction !== null}
-              updating={updatingPath === selectedRecord?.path}
-              copied={copiedPath === selectedRecord?.path}
-              onCopy={(record) => void copyShortUrl(record)}
-              onDelete={(record) => void deleteLink(record)}
-              onUpdate={updateLink}
-              updateError={searchError}
-            />
-          ) : null}
-        </DetailsDrawer>
-      </div>
+        ) : null}
+      </DetailsDrawer>
     </div>
   );
 }
