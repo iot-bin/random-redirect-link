@@ -45,7 +45,8 @@ Admin Lambda 校验 API Gateway 提供的 IAM caller 与 MANAGEMENT_ROLE_ARN 对
 
 审计独立一张表。写操作先记录 attempt，再调用后端，最后记录 result/error。
 如果结果记录失败，调用方收到 503，不能认定业务未执行；应重新查询数据再决定是否重试。
-审计不保存密码、访问令牌或完整请求正文。页面展示最近 100 条，当前不提供长期归档和导出。
+审计不保存密码、访问令牌或完整请求正文。页面按时间倒序每页 50 条，可按操作者或环境筛选；
+成员相关操作会在 `subject` 中记录被操作成员的 sub。当前不提供长期归档和导出。
 两张表都按需计费、启用 PITR，并使用 Retain。新审计记录按 `AuditRetentionDays`
 保留，默认 30 天；API 到期后立即隐藏，DynamoDB TTL 会异步清理。原有未设置
 `purgeAt` 的记录到期后也会从查询结果中隐藏；物理清理需要一次性回填。
@@ -53,6 +54,8 @@ Admin Lambda 校验 API Gateway 提供的 IAM caller 与 MANAGEMENT_ROLE_ARN 对
 及可选的 `AUDIT_RETENTION_DAYS`，先运行
 `node lambda/control/scripts/backfill-audit-ttl.mjs` 预览数量，再加 `--apply`
 为旧记录写入或按新的保留期限重新计算到期时间。PITR 备份仍可能在其恢复窗口内保留已删除的数据。
+每个请求都以强一致读取会话、成员与配置记录。Cognito `AdminGetUser` 的成功结果在每个
+Lambda 实例内缓存 60 秒：在控制台停用或移除成员立即生效，直接在 Cognito 禁用用户则在一分钟内生效。
 Control Lambda 启用 X-Ray 主动追踪。CloudWatch 告警及通知目标由部署者自行配置。
 
 ## 本地检查
@@ -113,8 +116,9 @@ Vercel 仅设置服务端 `MANAGEMENT_API_URL`；用户会话令牌通过 Next.j
 
 ## 功能与限制
 
-具备邀请、成员启停、环境读写权限、配置版本冲突、所有者保护、站点与环境编辑、
-个人默认环境/分页、密码恢复和 TOTP 设置。邀请失败可能留下 Cognito 用户但未写入成员，
-可通过 Cognito 查询 sub 后使用成员 PUT 接口补录。当前不支持 SSO、自助注册、
+具备邀请、成员启停与移除、环境读写权限、配置版本冲突、所有者保护、站点与环境编辑、
+个人默认环境/分页、密码恢复和 TOTP 设置。邀请已有 Cognito 账号但不是成员的邮箱（例如此前邀请中断）
+会直接沿用该账号；邀请新建用户后若写入成员失败，会删除该新用户。移除成员时先删除成员记录和偏好，
+再删除 Cognito 账号。保存配置时会清除指向已删除环境的授权。当前不支持 SSO、自助注册、
 强制 MFA_SETUP 挑战、多工作空间切换和审计导出。
 不要把 User Pool MFA 改为必选，除非先实现首次登录的 MFA_SETUP 流程。
