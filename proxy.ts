@@ -10,10 +10,10 @@ const PUBLIC_ASSET_PATHS = new Set(['/site.webmanifest', '/logo.webp']);
 
 function isPublicAsset(pathname: string): boolean {
   return (
-    PUBLIC_ASSET_PATHS.has(pathname)
-    || pathname.startsWith('/favicon')
-    || pathname.startsWith('/apple-touch-icon')
-    || pathname.startsWith('/android-chrome-')
+    PUBLIC_ASSET_PATHS.has(pathname) ||
+    pathname.startsWith('/favicon') ||
+    pathname.startsWith('/apple-touch-icon') ||
+    pathname.startsWith('/android-chrome-')
   );
 }
 
@@ -58,12 +58,13 @@ export async function proxy(request: NextRequest) {
   }
 
   // Optimistic navigation guard only. AWS verifies the token and authorization.
-  const hasSession = request.cookies.has('console-access') || request.cookies.has('console-refresh');
+  const hasSession =
+    request.cookies.has('console-access') || request.cookies.has('console-refresh');
   if (!hasSession) {
     if (pathname.startsWith('/api/')) {
       return secureResponse(
         NextResponse.json(
-          { error: '登录状态已失效，请重新登录', code: 'SESSION_EXPIRED' },
+          { error: 'Your session has expired. Please sign in again.', code: 'SESSION_EXPIRED' },
           { status: 401 },
         ),
       );

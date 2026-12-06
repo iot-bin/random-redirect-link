@@ -12,12 +12,12 @@ function fixture() {
   // Resolve specifiers like the app does: '@/' from the root, relative ones from the importer.
   function resolve(name, from) {
     if (name === 'route') return 'app/api/links/route.ts';
-    if (name.startsWith('@/')) return name.slice(2) + '.ts';
-    if (name.startsWith('.')) {
-      const file = path.join(path.dirname(from), name);
-      return /.m?[jt]s$/.test(file) ? file : file + '.ts';
-    }
-    throw new Error('Unexpected import ' + name);
+    let file;
+    if (name.startsWith('@/')) file = name.slice(2);
+    else if (name.startsWith('.')) file = path.join(path.dirname(from), name);
+    else throw new Error('Unexpected import ' + name);
+    if (/\.m?[jt]s$/.test(file)) return file;
+    return fs.existsSync(file + '.ts') ? file + '.ts' : path.join(file, 'index.ts');
   }
   function load(name, from = '.') {
     if (name === 'next/server') return { NextResponse: { json: Response.json } };
@@ -89,4 +89,18 @@ test('legacy prefix clients retain the old query shape and cursor', () => {
   assert.equal(forwarded.get('prefix'), 'download/');
   assert.equal(forwarded.get('cursor'), 'abc123');
   for (const key of ['q', 'match', 'state', 'sort']) assert.equal(forwarded.has(key), false);
+});
+
+test('validation errors carry a stable code and English text', async () => {
+  const f = fixture();
+  for (const [query, code] of [
+    [{ limit: '0' }, 'INVALID_LIMIT'],
+    [{ cursor: 'bad cursor' }, 'INVALID_CURSOR'],
+    [{ prefix: 'a//b' }, 'INVALID_PREFIX'],
+  ]) {
+    const body = await f.get(query).json();
+    assert.equal(body.code, code);
+    assert.match(body.error, /^[\x20-\x7e]+$/);
+  }
+  assert.equal(f.calls.length, 0);
 });
