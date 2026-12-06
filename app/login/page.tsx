@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { ThemeToggle } from '../components/ThemeProvider';
+import { AlertIcon } from '../components/Icons';
 import { getApiErrorKey } from '@/lib/i18n/errors';
 import type { MessageKey } from '@/lib/i18n/messages';
 import { useLocale } from '@/lib/i18n/LocaleProvider';
@@ -40,26 +41,50 @@ export default function LoginPage() {
   async function onLogin(e: React.FormEvent) {
     e.preventDefault();
     setErrorKey(null);
-    
-    if (!username.trim() || (recovery !== 'request' && challenge !== 'SOFTWARE_TOKEN_MFA' && !password)) {
+
+    if (
+      !username.trim() ||
+      (recovery !== 'request' && challenge !== 'SOFTWARE_TOKEN_MFA' && !password)
+    ) {
       setErrorKey('auth.required');
       return;
     }
     setLoading(true);
     try {
       const r = await fetch(recovery === 'none' ? '/api/auth/login' : '/api/auth/recovery', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password, challenge: challenge || undefined, code,
-          action: recovery === 'confirm' ? 'confirm' : 'request' }),
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          username,
+          password,
+          challenge: challenge || undefined,
+          code,
+          action: recovery === 'confirm' ? 'confirm' : 'request',
+        }),
       });
       const data = await r.json().catch(() => ({}));
       if (!r.ok) {
         setErrorKey(getApiErrorKey(data, 'login.failed'));
         return;
       }
-      if (recovery === 'request') { setRecovery('confirm'); setPassword(''); setNotice('auth.codeSent'); return; }
-      if (recovery === 'confirm') { setRecovery('none'); setPassword(''); setNotice('auth.passwordChanged'); return; }
-      if (data.challenge) { setChallenge(data.challenge); setPassword(''); setCode(''); return; }
+      if (recovery === 'request') {
+        setRecovery('confirm');
+        setPassword('');
+        setNotice('auth.codeSent');
+        return;
+      }
+      if (recovery === 'confirm') {
+        setRecovery('none');
+        setPassword('');
+        setNotice('auth.passwordChanged');
+        return;
+      }
+      if (data.challenge) {
+        setChallenge(data.challenge);
+        setPassword('');
+        setCode('');
+        return;
+      }
 
       router.replace(getSafeReturnPath());
       router.refresh();
@@ -70,175 +95,134 @@ export default function LoginPage() {
     }
   }
 
-  return (
-    <div className="login-page">
-      <div className="login-toolbar">
-        <LanguageSwitcher compact />
-        <ThemeToggle />
-      </div>
-      <div className="login-content" style={styles.container}>
-        <div style={styles.logoRow}>
-          <Image
-            src="/logo.webp"
-            alt=""
-            width={48}
-            height={48}
-            style={styles.logo}
-            priority
-          />
-        </div>
-        <h1 style={styles.h1}>{t('login.welcome')}</h1>
-        <p style={styles.sub}>{t('login.description')}</p>
+  const newPassword = challenge === 'NEW_PASSWORD_REQUIRED' || recovery === 'confirm';
 
-        <div style={styles.card}>
-          <form onSubmit={onLogin} style={styles.form}>
-            <div style={styles.fieldGroup}>
-              <label htmlFor="console-username" style={styles.fieldLabel}>{t('auth.email')}</label>
-              <input id="console-username" type="email" value={username} onChange={e => setUsername(e.target.value)}
-                disabled={Boolean(challenge) || recovery === 'confirm'} autoComplete="username" required
-                style={styles.input} autoFocus />
-            </div>
-            {challenge === 'NEW_PASSWORD_REQUIRED' ? <p role="status">{t('auth.newPasswordHelp')}</p> : null}
-            {recovery !== 'request' && challenge !== 'SOFTWARE_TOKEN_MFA' ? <div style={styles.fieldGroup}>
-              <label htmlFor="console-password" style={styles.fieldLabel}>{t(challenge === 'NEW_PASSWORD_REQUIRED' || recovery === 'confirm' ? 'auth.newPassword' : 'login.password')}</label>
+  return (
+    <div className="login">
+      <aside className="login-art" aria-hidden="true">
+        <div className="login-art-brand">
+          <Image src="/logo.webp" alt="" width={28} height={28} priority />
+          <span>{t('dashboard.brand')}</span>
+        </div>
+        <div className="login-art-route">
+          <span className="login-art-chip mono">
+            go.example.com/<b>launch</b>
+          </span>
+          <span className="login-art-line" />
+          <span className="login-art-chip mono">k3f9a.example.com/launch</span>
+          <span className="login-art-line" />
+          <span className="login-art-chip mono">x7q2m.example.com/launch</span>
+        </div>
+        <p className="login-art-caption">{t('metadata.description')}</p>
+      </aside>
+
+      <div className="login-main">
+        <div className="login-toolbar">
+          <LanguageSwitcher compact />
+          <ThemeToggle />
+        </div>
+        <div className="login-panel">
+          <Image className="login-logo" src="/logo.webp" alt="" width={40} height={40} priority />
+          <h1>{t('login.welcome')}</h1>
+          <p className="muted">{t('login.description')}</p>
+
+          <form onSubmit={onLogin} className="form-stack login-form">
+            <div className="field">
+              <label className="field-label" htmlFor="console-username">
+                {t('auth.email')}
+              </label>
               <input
-                id="console-password"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder={t('login.passwordPlaceholder')}
-                style={styles.input}
-                autoComplete={challenge === 'NEW_PASSWORD_REQUIRED' || recovery === 'confirm' ? 'new-password' : 'current-password'}
-                aria-invalid={Boolean(error)}
-                aria-describedby={error ? 'login-error' : undefined}
+                id="console-username"
+                type="email"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                disabled={Boolean(challenge) || recovery === 'confirm'}
+                autoComplete="username"
                 required
+                autoFocus
               />
-            </div> : null}
-            {challenge === 'SOFTWARE_TOKEN_MFA' || recovery === 'confirm' ? <div style={styles.fieldGroup}>
-              <label htmlFor="auth-code" style={styles.fieldLabel}>{t('auth.code')}</label>
-              <input id="auth-code" inputMode="numeric" autoComplete="one-time-code" value={code}
-                onChange={e => setCode(e.target.value)} required style={styles.input} />
-            </div> : null}
-            {notice ? <p role="status">{t(notice)}</p> : null}
+            </div>
+            {challenge === 'NEW_PASSWORD_REQUIRED' ? (
+              <p className="alert alert-info" role="status">
+                {t('auth.newPasswordHelp')}
+              </p>
+            ) : null}
+            {recovery !== 'request' && !(challenge === 'SOFTWARE_TOKEN_MFA') ? (
+              <div className="field">
+                <label className="field-label" htmlFor="console-password">
+                  {t(newPassword ? 'auth.newPassword' : 'login.password')}
+                </label>
+                <input
+                  id="console-password"
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder={t('login.passwordPlaceholder')}
+                  autoComplete={newPassword ? 'new-password' : 'current-password'}
+                  aria-invalid={Boolean(error)}
+                  aria-describedby={error ? 'login-error' : undefined}
+                  required
+                />
+              </div>
+            ) : null}
+            {challenge === 'SOFTWARE_TOKEN_MFA' || recovery === 'confirm' ? (
+              <div className="field">
+                <label className="field-label" htmlFor="auth-code">
+                  {t('auth.code')}
+                </label>
+                <input
+                  id="auth-code"
+                  className="mono otp-input"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  value={code}
+                  onChange={(e) => setCode(e.target.value)}
+                  required
+                />
+              </div>
+            ) : null}
+            {notice ? (
+              <p className="alert alert-success" role="status">
+                {t(notice)}
+              </p>
+            ) : null}
             {error ? (
-              <div id="login-error" role="alert" style={styles.errorBox}>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
-                  <circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" />
-                </svg>
-                {error}
+              <div id="login-error" role="alert" className="alert alert-error">
+                <AlertIcon />
+                <span>{error}</span>
               </div>
             ) : null}
 
-            <button type="submit" disabled={loading} style={loading ? { ...styles.primaryBtn, opacity: 0.7, cursor: 'not-allowed' } : styles.primaryBtn}>
-              {loading ? t('login.submitting') : t(recovery === 'request' ? 'auth.sendCode' : recovery === 'confirm' || challenge ? 'auth.continue' : 'login.submit')}
+            <button type="submit" className="button button-primary button-lg" disabled={loading}>
+              {loading
+                ? t('login.submitting')
+                : t(
+                    recovery === 'request'
+                      ? 'auth.sendCode'
+                      : recovery === 'confirm' || challenge
+                        ? 'auth.continue'
+                        : 'login.submit',
+                  )}
             </button>
-            <button type="button" className="button button-secondary" disabled={loading} onClick={() => {
-              setRecovery(recovery === 'none' && !challenge ? 'request' : 'none');
-              setChallenge(''); setPassword(''); setCode(''); setErrorKey(null); setNotice(null);
-            }}>{t(recovery === 'none' && !challenge ? 'auth.forgotPassword' : 'auth.back')}</button>
+            <button
+              type="button"
+              className="link-button login-secondary"
+              disabled={loading}
+              onClick={() => {
+                setRecovery(recovery === 'none' && !challenge ? 'request' : 'none');
+                setChallenge('');
+                setPassword('');
+                setCode('');
+                setErrorKey(null);
+                setNotice(null);
+              }}
+            >
+              {t(recovery === 'none' && !challenge ? 'auth.forgotPassword' : 'auth.back')}
+            </button>
           </form>
         </div>
-
-        <p style={styles.footer}>{t('login.footer')}</p>
+        <p className="login-footer">{t('login.footer')}</p>
       </div>
     </div>
   );
 }
-
-const styles: Record<string, React.CSSProperties> = {
-  container: {
-    maxWidth: 400,
-    width: '100%',
-    display: 'flex',
-    flexDirection: 'column',
-    alignItems: 'center',
-  },
-  logoRow: {
-    marginBottom: 24,
-  },
-  logo: {
-    width: 48,
-    height: 48,
-    borderRadius: 10,
-  },
-  h1: {
-    margin: '0 0 8px',
-    fontSize: 24,
-    fontWeight: 600,
-    letterSpacing: '-0.02em',
-    textAlign: 'center',
-    color: 'var(--text-primary)',
-  },
-  sub: {
-    margin: '0 0 32px',
-    color: 'var(--text-secondary)',
-    fontSize: 14,
-    textAlign: 'center',
-    lineHeight: 1.5,
-  },
-  card: {
-    width: '100%',
-    background: 'var(--surface)',
-    border: '1px solid var(--border)',
-    borderRadius: 12,
-    padding: '24px',
-  },
-  form: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 16,
-  },
-  fieldGroup: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 6,
-  },
-  fieldLabel: {
-    fontSize: 13,
-    fontWeight: 500,
-    color: 'var(--text-primary)',
-    letterSpacing: '0.01em',
-  },
-  input: {
-    width: '100%',
-    padding: '9px 12px',
-    borderRadius: 6,
-    border: '1px solid var(--border)',
-    background: 'var(--background)',
-    color: 'var(--text-primary)',
-    outline: 'none',
-    fontSize: 14,
-    boxSizing: 'border-box',
-    transition: 'border-color 0.15s ease',
-  },
-  errorBox: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: 8,
-    padding: '10px 12px',
-    borderRadius: 6,
-    background: 'var(--error-bg)',
-    border: '1px solid var(--error-border)',
-    color: 'var(--error-text)',
-    fontSize: 13,
-  },
-  primaryBtn: {
-    width: '100%',
-    padding: '9px 16px',
-    borderRadius: 6,
-    border: '1px solid var(--accent)',
-    background: 'var(--accent)',
-    color: 'var(--accent-fg)',
-    cursor: 'pointer',
-    fontSize: 14,
-    fontWeight: 500,
-    letterSpacing: '0.01em',
-    transition: 'background 0.15s ease, border-color 0.15s ease',
-  },
-  footer: {
-    marginTop: 32,
-    color: 'var(--text-muted)',
-    fontSize: 12,
-    textAlign: 'center',
-  },
-};

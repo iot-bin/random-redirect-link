@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocale } from '@/lib/i18n/LocaleProvider';
 import { controlCopy } from '@/lib/control-copy';
 import { translateApiError } from '@/lib/i18n/errors';
@@ -12,9 +12,16 @@ import type {
   ControlMember,
 } from './ControlSections';
 
+export type ControlSection = 'config' | 'members' | 'audit';
+
 interface AuditPage {
   entries: ControlAuditEntry[];
   nextCursor: string | null;
+}
+
+interface Notice {
+  text: string;
+  tone: 'success' | 'error';
 }
 
 const noAuditFilters: ControlAuditFilters = { actor: '', targetId: '' };
@@ -46,47 +53,61 @@ async function fetchControlData(filters: ControlAuditFilters, signal?: AbortSign
 type ControlData = Awaited<ReturnType<typeof fetchControlData>>;
 
 export function ControlPanel({
+  section,
+  reloadToken,
   onChange,
   currentSub,
 }: {
+  section: ControlSection;
+  /** Changing this value reloads configuration, members and audit events. */
+  reloadToken: number;
   onChange: () => void;
   currentSub: string;
 }) {
   const { locale, t } = useLocale();
   const c = controlCopy[locale];
-  const [section, setSection] = useState<'config' | 'members' | 'audit'>('config');
   const [config, setConfig] = useState<ControlConfig | null>(null);
   const [members, setMembers] = useState<ControlMember[]>([]);
   const [owner, setOwner] = useState('');
   const [audit, setAudit] = useState<AuditPage>({ entries: [], nextCursor: null });
   const [auditFilters, setAuditFilters] = useState(noAuditFilters);
   const [auditLoading, setAuditLoading] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const [email, setEmail] = useState('');
-  const [message, setMessage] = useState('');
+  const [notice, setNotice] = useState<Notice | null>(null);
   const [busy, setBusy] = useState(false);
+
+  const fail = useCallback((text: string) => setNotice({ text, tone: 'error' }), []);
 
   const apply = useCallback((data: ControlData) => {
     setConfig(data.config);
     setMembers(data.users.members);
     setOwner(data.users.ownerSub);
     setAudit(data.audit);
+    setLoaded(true);
   }, []);
 
   const load = useCallback(
-    () =>
-      fetchControlData(auditFilters).then(apply, () => {
-        setMessage(c.failed);
-      }),
-    [apply, auditFilters, c.failed],
+    () => fetchControlData(auditFilters).then(apply, () => fail(c.failed)),
+    [apply, auditFilters, c.failed, fail],
   );
 
   useEffect(() => {
     const controller = new AbortController();
     fetchControlData(noAuditFilters, controller.signal).then(apply, () => {
-      if (!controller.signal.aborted) setMessage(c.failed);
+      if (!controller.signal.aborted) fail(c.failed);
     });
     return () => controller.abort();
-  }, [apply, c.failed]);
+  }, [apply, c.failed, fail]);
+
+  const firstReload = useRef(reloadToken);
+  useEffect(() => {
+    if (reloadToken === firstReload.current) return;
+    setNotice(null);
+    void load();
+    // Only an explicit refresh request should reload; `load` changes with filters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reloadToken]);
 
   async function loadAudit(filters: ControlAuditFilters, cursor?: string) {
     setAuditLoading(true);
@@ -98,7 +119,7 @@ export function ControlPanel({
           : page,
       );
     } catch {
-      setMessage(c.failed);
+      fail(c.failed);
     } finally {
       setAuditLoading(false);
     }
@@ -111,7 +132,7 @@ export function ControlPanel({
 
   async function save(path: string, body: unknown, method = 'PUT', success = c.saved) {
     setBusy(true);
-    setMessage('');
+    setNotice(null);
     try {
       const response = await fetch('/api/control/' + path, {
         method,
@@ -120,17 +141,17 @@ export function ControlPanel({
       });
       if (!response.ok) {
         const payload: unknown = await response.json().catch(() => ({}));
-        setMessage(translateApiError(payload, t, 'control.failed'));
+        fail(translateApiError(payload, t, 'control.failed'));
         // Refresh versions so the admin can retry, e.g. an interrupted member removal.
         await load();
         return;
       }
-      setMessage(success);
+      setNotice({ text: success, tone: 'success' });
       if (method === 'POST') setEmail('');
       await load();
       onChange();
     } catch {
-      setMessage(c.failed);
+      fail(c.failed);
     } finally {
       setBusy(false);
     }
@@ -140,62 +161,64 @@ export function ControlPanel({
     save('members', { sub: member.sub, version: member.version }, 'DELETE', c.removed);
 
   return (
-    <section className="panel control-panel">
-      <div className="control-heading">
-        <h2>{c.title}</h2>
-        <button className="button" disabled={busy} onClick={() => void load()}>
-          {c.reload}
-        </button>
-      </div>
-      <div className="control-navigation" role="group" aria-label={c.title}>
-        {(['config', 'members', 'audit'] as const).map((key) => (
-          <button
-            type="button"
-            key={key}
-            aria-pressed={section === key}
-            onClick={() => setSection(key)}
-          >
-            {c[key]}
-          </button>
-        ))}
-      </div>
-      <p role="status">{message}</p>
-      <ControlConfigSection
-        c={c}
-        config={config}
-        setConfig={setConfig}
-        setMessage={setMessage}
-        busy={busy}
-        hidden={section !== 'config'}
-        save={save}
-      />
-      <ControlMembersSection
-        c={c}
-        hidden={section !== 'members'}
-        busy={busy}
-        email={email}
-        setEmail={setEmail}
-        members={members}
-        setMembers={setMembers}
-        owner={owner}
-        currentSub={currentSub}
-        config={config}
-        save={save}
-        remove={removeMember}
-      />
-      <ControlAuditSection
-        c={c}
-        hidden={section !== 'audit'}
-        entries={audit.entries}
-        locale={locale}
-        members={members}
-        targets={config?.targets ?? []}
-        filters={auditFilters}
-        onFilter={filterAudit}
-        nextCursor={audit.nextCursor}
-        loading={auditLoading}
-        onLoadMore={() => void loadAudit(auditFilters, audit.nextCursor ?? undefined)}
-      />
-    </section>
+    <div className="stack">
+      {notice ? (
+        <div
+          className={notice.tone === 'success' ? 'alert alert-success' : 'alert alert-error'}
+          role={notice.tone === 'success' ? 'status' : 'alert'}
+        >
+          {notice.text}
+        </div>
+      ) : null}
+
+      {!loaded && !notice ? (
+        <div className="card">
+          <div className="empty-state" role="status">
+            <span className="spinner" aria-hidden="true" />
+            <p>{c.loading}</p>
+          </div>
+        </div>
+      ) : null}
+
+      {section === 'config' ? (
+        <ControlConfigSection
+          c={c}
+          config={config}
+          setConfig={setConfig}
+          setMessage={fail}
+          busy={busy}
+          save={save}
+        />
+      ) : section === 'members' ? (
+        loaded ? (
+          <ControlMembersSection
+            c={c}
+            busy={busy}
+            email={email}
+            setEmail={setEmail}
+            members={members}
+            setMembers={setMembers}
+            owner={owner}
+            currentSub={currentSub}
+            config={config}
+            save={save}
+            remove={removeMember}
+          />
+        ) : null
+      ) : loaded ? (
+        <ControlAuditSection
+          c={c}
+          entries={audit.entries}
+          locale={locale}
+          members={members}
+          targets={config?.targets ?? []}
+          filters={auditFilters}
+          onFilter={filterAudit}
+          nextCursor={audit.nextCursor}
+          loading={auditLoading}
+          onLoadMore={() => void loadAudit(auditFilters, audit.nextCursor ?? undefined)}
+        />
+      ) : null}
+    </div>
   );
 }

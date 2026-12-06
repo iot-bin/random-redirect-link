@@ -385,6 +385,23 @@ export const zhCN = {
   "control.allTargets": "全部环境",
   "control.loadMore": "加载更多",
   "control.auditEmpty": "没有符合筛选条件的操作记录。",
+  "dashboard.navLinks": "短链",
+  "create.preview": "预览",
+  "create.previewEmpty": "填写路径和目标地址后，这里会实时显示短链。",
+  "create.another": "继续创建",
+  "create.destination": "跳转到",
+  "create.optional": "可选",
+  "control.configDescription": "配置站点信息、可用环境及默认环境。",
+  "control.membersDescription": "邀请成员，并按环境分配只读或编辑权限。",
+  "control.auditDescription": "查看成员在各环境中的近期操作。",
+  "control.auditTime": "时间",
+  "control.auditOperation": "操作",
+  "control.auditResult": "结果",
+  "control.access": "环境权限",
+  "control.allAccess": "全部环境",
+  "control.you": "你",
+  "create.randomChoiceHelp": "每次访问都跳转到目标地址的一个新随机子域名。",
+  "create.fixedChoiceHelp": "始终直接跳转到填写的目标地址。",
 } as const;
 
 export type MessageKey = keyof typeof zhCN;

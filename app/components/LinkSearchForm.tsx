@@ -1,6 +1,6 @@
 'use client';
 
-import type { Dispatch, FormEvent, SetStateAction } from 'react';
+import type { FormEvent, ReactNode } from 'react';
 import { SearchIcon } from '@/app/components/Icons';
 import { DropdownSelect } from '@/app/components/DropdownSelect';
 import { useLocale } from '@/lib/i18n/LocaleProvider';
@@ -13,7 +13,8 @@ interface LinkSearchFormProps {
   searchInput: string;
   onSearchInputChange: (value: string) => void;
   searchOptions: SearchOptions;
-  onSearchOptionsChange: Dispatch<SetStateAction<SearchOptions>>;
+  /** Applies new filters immediately together with the current search text. */
+  onOptionsApply: (options: SearchOptions) => void;
   searchError: string;
   listLoading: boolean;
   /** A batch action or single-link update is running. */
@@ -21,6 +22,8 @@ interface LinkSearchFormProps {
   hasTarget: boolean;
   onSubmit: () => void;
   onReset: () => void;
+  /** Extra controls shown after the search button. */
+  trailing?: ReactNode;
 }
 
 export function LinkSearchForm({
@@ -28,16 +31,35 @@ export function LinkSearchForm({
   searchInput,
   onSearchInputChange,
   searchOptions,
-  onSearchOptionsChange,
+  onOptionsApply,
   searchError,
   listLoading,
   mutating,
   hasTarget,
   onSubmit,
   onReset,
+  trailing,
 }: LinkSearchFormProps) {
   const { t } = useLocale();
-  const optionsDisabled = listLoading || mutating;
+  const optionsDisabled = listLoading || mutating || !hasTarget;
+  const filtered =
+    searchInput.trim() !== '' ||
+    (Object.keys(defaultSearchOptions) as Array<keyof SearchOptions>).some(
+      (key) => searchOptions[key] !== defaultSearchOptions[key],
+    );
+
+  const stateOptions = [
+    { value: 'all', label: t('manager.allStates') },
+    ...(view === 'trash'
+      ? [{ value: 'deleted', label: t('life.deleted') }]
+      : [
+          { value: 'active', label: t('life.active') },
+          { value: 'scheduled', label: t('life.scheduled') },
+          { value: 'expired', label: t('life.expired') },
+          { value: 'disabled', label: t('life.disabled') },
+        ]),
+    { value: 'purged', label: t('life.purged') },
+  ];
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -45,106 +67,99 @@ export function LinkSearchForm({
   }
 
   return (
-    <section className="panel lookup-panel" aria-labelledby="lookup-title">
+    <div className="list-toolbar">
       <h2 id="lookup-title" className="sr-only">
         {t('manager.title')}
       </h2>
-
-      <form className="lookup-form" onSubmit={handleSubmit}>
-        <div className="form-field">
+      <form className="search-bar" onSubmit={handleSubmit} aria-labelledby="lookup-title">
+        <div className={searchError ? 'search-field is-invalid' : 'search-field'}>
+          <SearchIcon className="search-field-icon" />
           <label className="sr-only" htmlFor="lookup-path">
             {t('manager.searchLabel')}
           </label>
-          <div className="manager-search-row">
-            <input
-              id="lookup-path"
-              value={searchInput}
-              onChange={(event) => onSearchInputChange(event.target.value)}
-              placeholder={t('manager.searchPlaceholder')}
-              autoComplete="off"
-              maxLength={512}
-              disabled={mutating}
-              aria-invalid={searchError ? true : undefined}
-              aria-describedby={searchError ? 'lookup-help lookup-error' : 'lookup-help'}
-            />
+          <input
+            id="lookup-path"
+            type="search"
+            value={searchInput}
+            onChange={(event) => onSearchInputChange(event.target.value)}
+            placeholder={t('manager.searchPlaceholder')}
+            autoComplete="off"
+            maxLength={512}
+            disabled={mutating}
+            title={t('manager.searchHelp')}
+            aria-invalid={searchError ? true : undefined}
+            aria-describedby={searchError ? 'lookup-help lookup-error' : 'lookup-help'}
+          />
+          <DropdownSelect
+            className="search-mode"
+            ariaLabel={t('manager.matchMode')}
+            value={searchOptions.match}
+            disabled={optionsDisabled}
+            options={[
+              { value: 'contains', label: t('manager.matchContains') },
+              { value: 'prefix', label: t('manager.matchPrefix') },
+              { value: 'exact', label: t('manager.matchExact') },
+            ]}
+            onChange={(match) => onOptionsApply({ ...searchOptions, match })}
+          />
+        </div>
+        <button className="button button-primary" type="submit" disabled={optionsDisabled}>
+          {listLoading ? t('manager.filtering') : t('manager.filter')}
+        </button>
+        {trailing}
+        <p className="sr-only" id="lookup-help">
+          {t('manager.searchHelp')}
+        </p>
+      </form>
+
+      <div className="filter-row">
+        <div className="chips" role="group" aria-label={t('manager.stateFilter')}>
+          {stateOptions.map((option) => (
             <button
-              className="button button-primary"
-              type="submit"
-              disabled={optionsDisabled || !hasTarget}
-            >
-              <SearchIcon />
-              {listLoading ? t('manager.filtering') : t('manager.filter')}
-            </button>
-          </div>
-          <div className="manager-search-options">
-            <div className="form-field">
-              <span>{t('manager.matchMode')}</span>
-              <DropdownSelect
-                ariaLabel={t('manager.matchMode')}
-                value={searchOptions.match}
-                disabled={optionsDisabled}
-                options={[
-                  { value: 'contains', label: t('manager.matchContains') },
-                  { value: 'prefix', label: t('manager.matchPrefix') },
-                  { value: 'exact', label: t('manager.matchExact') },
-                ]}
-                onChange={(match) => onSearchOptionsChange((current) => ({ ...current, match }))}
-              />
-            </div>
-            <div className="form-field">
-              <span>{t('manager.stateFilter')}</span>
-              <DropdownSelect
-                ariaLabel={t('manager.stateFilter')}
-                value={searchOptions.state}
-                disabled={optionsDisabled}
-                options={[
-                  { value: 'all', label: t('manager.allStates') },
-                  ...(view === 'trash'
-                    ? [{ value: 'deleted', label: t('life.deleted') }]
-                    : [
-                        { value: 'active', label: t('life.active') },
-                        { value: 'disabled', label: t('life.disabled') },
-                        { value: 'scheduled', label: t('life.scheduled') },
-                        { value: 'expired', label: t('life.expired') },
-                      ]),
-                  { value: 'purged', label: t('life.purged') },
-                ]}
-                onChange={(state) => onSearchOptionsChange((current) => ({ ...current, state }))}
-              />
-            </div>
-            <div className="form-field">
-              <span>{t('manager.sortLabel')}</span>
-              <DropdownSelect
-                ariaLabel={t('manager.sortLabel')}
-                value={searchOptions.sort}
-                disabled={optionsDisabled}
-                options={[
-                  { value: 'path-asc', label: t('manager.sortAsc') },
-                  { value: 'path-desc', label: t('manager.sortDesc') },
-                ]}
-                onChange={(sort) => onSearchOptionsChange((current) => ({ ...current, sort }))}
-              />
-            </div>
-            <button
-              className="button button-secondary"
+              key={option.value}
               type="button"
-              disabled={optionsDisabled || !hasTarget}
+              aria-pressed={searchOptions.state === option.value}
+              className={searchOptions.state === option.value ? 'chip is-active' : 'chip'}
+              disabled={optionsDisabled}
+              onClick={() => onOptionsApply({ ...searchOptions, state: option.value })}
+            >
+              {option.value !== 'all' ? (
+                <span className={`chip-dot dot-${option.value}`} aria-hidden="true" />
+              ) : null}
+              {option.label}
+            </button>
+          ))}
+        </div>
+        <div className="filter-row-end">
+          {filtered ? (
+            <button
+              className="link-button"
+              type="button"
+              disabled={optionsDisabled}
               onClick={onReset}
             >
               {t('manager.resetSearch')}
             </button>
-          </div>
-          <p className="field-help" id="lookup-help">
-            {t('manager.searchHelp')}
-          </p>
+          ) : null}
+          <DropdownSelect
+            className="sort-select"
+            ariaLabel={t('manager.sortLabel')}
+            value={searchOptions.sort}
+            disabled={optionsDisabled}
+            options={[
+              { value: 'path-asc', label: t('manager.sortAsc') },
+              { value: 'path-desc', label: t('manager.sortDesc') },
+            ]}
+            onChange={(sort) => onOptionsApply({ ...searchOptions, sort })}
+          />
         </div>
-      </form>
+      </div>
 
       {searchError ? (
         <div className="alert alert-error" id="lookup-error" role="alert">
           {searchError}
         </div>
       ) : null}
-    </section>
+    </div>
   );
 }
