@@ -36,6 +36,13 @@ export async function callUpstream(target, path, method, query, body) {
       payload: { code: 'BACKEND_AUTH_FAILED', error: 'Backend IAM authorization failed' },
     };
   }
-  const response = await r.json();
+  // API Gateway can answer with non-JSON bodies (for example integration timeouts).
+  const response = await r.json().catch(() => undefined);
+  if (response === undefined) {
+    return {
+      statusCode: 502,
+      payload: { code: 'UPSTREAM_ERROR', error: 'Backend returned an invalid response' },
+    };
+  }
   return { statusCode: r.status, payload: response };
 }
