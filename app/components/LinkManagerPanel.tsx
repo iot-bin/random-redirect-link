@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  ChevronDownIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   RefreshIcon,
@@ -55,7 +56,7 @@ type BatchFeedback =
   };
 
 const defaultSearchOptions = { match: 'contains', state: 'all', sort: 'path-asc' };
-type SearchOptions = typeof defaultSearchOptions;
+const defaultSearch = { prefix: '', options: defaultSearchOptions };
 
 export function LinkManagerPanel({
   target,
@@ -66,9 +67,10 @@ export function LinkManagerPanel({
   const { t } = useLocale();
   const tRef = useRef(t);
   const [searchInput, setSearchInput] = useState(initialPath);
-  const [activePrefix, setActivePrefix] = useState('');
+  const [activeSearch, setActiveSearch] = useState(defaultSearch);
   const [searchOptions, setSearchOptions] = useState(defaultSearchOptions);
-  const activeOptionsRef = useRef(defaultSearchOptions);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const listRequestRef = useRef(0);
   const [items, setItems] = useState<LinkRecord[]>([]);
   const [selectedRecord, setSelectedRecord] = useState<LinkRecord | null>(null);
@@ -104,9 +106,8 @@ export function LinkManagerPanel({
   const requestPage = useCallback(
     async (
       cursor: string | null,
-      prefix: string,
+      { prefix, options }: typeof defaultSearch,
       signal?: AbortSignal,
-      options: SearchOptions = activeOptionsRef.current,
     ): Promise<LinkListResponse | null> => {
       const requestId = ++listRequestRef.current;
       if (!target) {
@@ -214,12 +215,11 @@ export function LinkManagerPanel({
     const timerId = window.setTimeout(() => {
       setSelectedRecord(null);
       setSelectedPaths([]);
-      activeOptionsRef.current = defaultSearchOptions;
+      setActiveSearch(defaultSearch);
       setSearchOptions(defaultSearchOptions);
-      setActivePrefix('');
       setSearchInput(initialPath);
       setCursorStack([null]);
-      void requestPage(null, '', controller.signal);
+      void requestPage(null, defaultSearch, controller.signal);
       if (initialPath) void lookupExact(initialPath, controller.signal);
     }, 0);
 
@@ -257,12 +257,13 @@ export function LinkManagerPanel({
       return;
     }
 
-    const result = await requestPage(null, prefix, undefined, options);
+    const search = { prefix, options };
+    const result = await requestPage(null, search);
     if (!result) return;
 
-    activeOptionsRef.current = options;
+    setActiveSearch(search);
     setSearchOptions(options);
-    setActivePrefix(prefix);
+    setFiltersOpen(false);
     setSearchInput(prefix);
     setCursorStack([null]);
   }
@@ -276,7 +277,7 @@ export function LinkManagerPanel({
     if (cursorStack.length <= 1) return;
 
     const previousCursor = cursorStack[cursorStack.length - 2] ?? null;
-    const result = await requestPage(previousCursor, activePrefix);
+    const result = await requestPage(previousCursor, activeSearch);
     if (result) setCursorStack((current) => current.slice(0, -1));
   }
 
@@ -284,7 +285,7 @@ export function LinkManagerPanel({
     if (!nextCursor) return;
 
     const cursor = nextCursor;
-    const result = await requestPage(cursor, activePrefix);
+    const result = await requestPage(cursor, activeSearch);
     if (result) setCursorStack((current) => [...current, cursor]);
   }
 
@@ -342,7 +343,7 @@ export function LinkManagerPanel({
       const updatedRecord = payload;
       if (update.restore) {
         setSelectedRecord(null);
-        await requestPage(cursorStack[cursorStack.length - 1] ?? null, activePrefix);
+        await requestPage(cursorStack[cursorStack.length - 1] ?? null, activeSearch);
         if (view === 'trash') setItems(current => current.filter(item => item.path !== record.path));
         setNotice(t('life.restored', { path: record.path }));
         return true;
@@ -353,7 +354,7 @@ export function LinkManagerPanel({
       setSelectedRecord((current) => (
         current?.path === updatedRecord.path ? updatedRecord : current
       ));
-      await requestPage(cursorStack[cursorStack.length - 1] ?? null, activePrefix);
+      await requestPage(cursorStack[cursorStack.length - 1] ?? null, activeSearch);
       setNotice(t('manager.updatedNotice', { path: updatedRecord.path }));
       return true;
     } catch {
@@ -404,14 +405,14 @@ export function LinkManagerPanel({
 
     const currentCursor = cursorStack[cursorStack.length - 1] ?? null;
     const reconcilePage = async () => {
-      const refreshed = await requestPage(currentCursor, activePrefix);
+      const refreshed = await requestPage(currentCursor, activeSearch);
       if (
         ['delete', 'restore'].includes(action)
         && refreshed?.items.length === 0
         && cursorStack.length > 1
       ) {
         const previousCursor = cursorStack[cursorStack.length - 2] ?? null;
-        const previousPage = await requestPage(previousCursor, activePrefix);
+        const previousPage = await requestPage(previousCursor, activeSearch);
         if (previousPage) setCursorStack((current) => current.slice(0, -1));
       }
     };
@@ -497,6 +498,41 @@ export function LinkManagerPanel({
     await runBatchAction('delete', [record.path]);
   }
 
+  const searchFields = [
+    {
+      key: 'match',
+      label: t('manager.matchMode'),
+      options: [
+        { value: 'contains', label: t('manager.matchContains') },
+        { value: 'prefix', label: t('manager.matchPrefix') },
+        { value: 'exact', label: t('manager.matchExact') },
+      ],
+    },
+    {
+      key: 'state',
+      label: t('manager.stateFilter'),
+      options: [
+        { value: 'all', label: t('manager.allStates') },
+        ...(view === 'trash' ? [{ value: 'deleted', label: t('life.deleted') }] : [
+          { value: 'active', label: t('life.active') },
+          { value: 'disabled', label: t('life.disabled') },
+          { value: 'scheduled', label: t('life.scheduled') },
+          { value: 'expired', label: t('life.expired') },
+        ]),
+        { value: 'purged', label: t('life.purged') },
+      ],
+    },
+    {
+      key: 'sort',
+      label: t('manager.sortLabel'),
+      options: [
+        { value: 'path-asc', label: t('manager.sortAsc') },
+        { value: 'path-desc', label: t('manager.sortDesc') },
+      ],
+    },
+  ] as const;
+  const activeFilters = searchFields.filter(({ key }) => activeSearch.options[key] !== defaultSearchOptions[key]);
+  const searchBusy = listLoading || batchAction !== null || Boolean(updatingPath);
   const pageNumber = cursorStack.length;
   const emptyMessage = nextCursor ? t('manager.searchContinue') : t('manager.noMatches');
 
@@ -511,6 +547,7 @@ export function LinkManagerPanel({
             <div className="manager-search-row">
               <input
                 id="lookup-path"
+                ref={searchInputRef}
                 value={searchInput}
                 onChange={(event) => setSearchInput(event.target.value)}
                 placeholder={t('manager.searchPlaceholder')}
@@ -523,51 +560,71 @@ export function LinkManagerPanel({
               <button
                 className="button button-primary"
                 type="submit"
-                disabled={listLoading || batchAction !== null || Boolean(updatingPath) || !target}
+                disabled={searchBusy || !target}
               >
                 <SearchIcon />
                 {listLoading ? t('manager.filtering') : t('manager.filter')}
               </button>
             </div>
-            <div className="manager-search-options">
-              <div className="form-field"><span>{t('manager.matchMode')}</span>
-                <DropdownSelect ariaLabel={t('manager.matchMode')} value={searchOptions.match}
-                  disabled={listLoading || batchAction !== null || Boolean(updatingPath)}
-                  options={[
-                    { value: 'contains', label: t('manager.matchContains') },
-                    { value: 'prefix', label: t('manager.matchPrefix') },
-                    { value: 'exact', label: t('manager.matchExact') },
-                  ]} onChange={match => setSearchOptions(current => ({ ...current, match }))} />
-              </div>
-              <div className="form-field"><span>{t('manager.stateFilter')}</span>
-                <DropdownSelect ariaLabel={t('manager.stateFilter')} value={searchOptions.state}
-                  disabled={listLoading || batchAction !== null || Boolean(updatingPath)}
-                  options={[
-                    { value: 'all', label: t('manager.allStates') },
-                    ...(view === 'trash' ? [{ value: 'deleted', label: t('life.deleted') }] : [
-                      { value: 'active', label: t('life.active') },
-                      { value: 'disabled', label: t('life.disabled') },
-                      { value: 'scheduled', label: t('life.scheduled') },
-                      { value: 'expired', label: t('life.expired') },
-                    ]),
-                    { value: 'purged', label: t('life.purged') },
-                  ]} onChange={state => setSearchOptions(current => ({ ...current, state }))} />
-              </div>
-              <div className="form-field"><span>{t('manager.sortLabel')}</span>
-                <DropdownSelect ariaLabel={t('manager.sortLabel')} value={searchOptions.sort}
-                  disabled={listLoading || batchAction !== null || Boolean(updatingPath)}
-                  options={[
-                    { value: 'path-asc', label: t('manager.sortAsc') },
-                    { value: 'path-desc', label: t('manager.sortDesc') },
-                  ]} onChange={sort => setSearchOptions(current => ({ ...current, sort }))} />
-              </div>
-              <button className="button button-secondary" type="button"
-                disabled={listLoading || batchAction !== null || Boolean(updatingPath) || !target}
-                onClick={() => void applyPrefix(true)}>{t('manager.resetSearch')}</button>
+            <div className="manager-search-tools">
+              <button
+                className="button button-secondary"
+                type="button"
+                aria-expanded={filtersOpen}
+                aria-controls="manager-search-filters"
+                onClick={() => setFiltersOpen(open => !open)}
+              >
+                {t('manager.filters')}
+                <ChevronDownIcon />
+              </button>
+              {activeSearch.prefix || activeFilters.length > 0 ? (
+                <button
+                  className="button button-secondary manager-clear-search"
+                  type="button"
+                  disabled={searchBusy || !target}
+                  onClick={() => {
+                    searchInputRef.current?.focus({ preventScroll: true });
+                    void applyPrefix(true);
+                  }}
+                >
+                  {t('manager.clearSearch')}
+                </button>
+              ) : null}
+              {activeFilters.length > 0 ? (
+                <ul className="manager-applied-filters" aria-label={t('manager.appliedFilters')}>
+                  {activeFilters.map(({ key, options }) => (
+                    <li key={key}>{options.find(option => option.value === activeSearch.options[key])?.label}</li>
+                  ))}
+                </ul>
+              ) : null}
             </div>
-            <p className="field-help" id="lookup-help">
-              {t('manager.searchHelp')}
-            </p>
+            <div id="manager-search-filters" className={filtersOpen ? "manager-search-filters is-open" : "manager-search-filters"}>
+              <div className="manager-search-options">
+                {searchFields.map(({ key, label, options }) => (
+                  <div className="form-field" key={key}>
+                    <span>{label}</span>
+                    <DropdownSelect
+                      ariaLabel={label}
+                      value={searchOptions[key]}
+                      disabled={searchBusy}
+                      options={options}
+                      onChange={value => setSearchOptions(current => ({ ...current, [key]: value }))}
+                    />
+                  </div>
+                ))}
+                <button
+                  className="button button-secondary manager-reset-search"
+                  type="button"
+                  disabled={searchBusy || !target}
+                  onClick={() => void applyPrefix(true)}
+                >
+                  {t('manager.resetSearch')}
+                </button>
+              </div>
+              <p className="field-help" id="lookup-help">
+                {t('manager.searchHelp')}
+              </p>
+            </div>
           </div>
         </form>
 
@@ -589,8 +646,8 @@ export function LinkManagerPanel({
           <header className="link-browser-header">
             <div>
               <h2 id="link-list-title">
-                {activePrefix
-                  ? t('manager.prefixTitle', { prefix: activePrefix })
+                {activeSearch.prefix
+                  ? t('manager.prefixTitle', { prefix: activeSearch.prefix })
                   : view === 'trash' ? t('life.trash') : t('manager.allLinks')}
               </h2>
               <p role="status">{t('manager.pageSummary', {
@@ -606,7 +663,7 @@ export function LinkManagerPanel({
               disabled={listLoading || !target}
               onClick={() => void requestPage(
                 cursorStack[cursorStack.length - 1] ?? null,
-                activePrefix,
+                activeSearch,
               )}
             >
               <RefreshIcon />
