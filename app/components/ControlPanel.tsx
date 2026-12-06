@@ -2,9 +2,49 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useLocale } from '@/lib/i18n/LocaleProvider';
 import { controlCopy } from '@/lib/control-copy';
+import { translateApiError } from '@/lib/i18n/errors';
 import { ControlConfigSection } from './ControlConfigSection';
 import { ControlAuditSection, ControlMembersSection } from './ControlSections';
-import type { ControlAuditEntry, ControlConfig, ControlMember } from './ControlSections';
+import type {
+  ControlAuditEntry,
+  ControlAuditFilters,
+  ControlConfig,
+  ControlMember,
+} from './ControlSections';
+
+interface AuditPage {
+  entries: ControlAuditEntry[];
+  nextCursor: string | null;
+}
+
+const noAuditFilters: ControlAuditFilters = { actor: '', targetId: '' };
+
+async function fetchJson<T>(url: string, signal?: AbortSignal): Promise<T> {
+  const response = await fetch(url, { cache: 'no-store', signal });
+  if (!response.ok) throw new Error(String(response.status));
+  return response.json();
+}
+
+function fetchAuditPage(filters: ControlAuditFilters, cursor?: string, signal?: AbortSignal) {
+  const query = new URLSearchParams();
+  if (filters.actor) query.set('actor', filters.actor);
+  if (filters.targetId) query.set('targetId', filters.targetId);
+  if (cursor) query.set('cursor', cursor);
+  const suffix = query.size ? '?' + query.toString() : '';
+  return fetchJson<AuditPage>('/api/control/audit' + suffix, signal);
+}
+
+async function fetchControlData(filters: ControlAuditFilters, signal?: AbortSignal) {
+  const [config, users, audit] = await Promise.all([
+    fetchJson<ControlConfig>('/api/control/config', signal),
+    fetchJson<{ members: ControlMember[]; ownerSub: string }>('/api/control/members', signal),
+    fetchAuditPage(filters, undefined, signal),
+  ]);
+  return { config, users, audit };
+}
+
+type ControlData = Awaited<ReturnType<typeof fetchControlData>>;
+
 export function ControlPanel({
   onChange,
   currentSub,
@@ -12,47 +52,79 @@ export function ControlPanel({
   onChange: () => void;
   currentSub: string;
 }) {
-  const { locale } = useLocale();
+  const { locale, t } = useLocale();
   const c = controlCopy[locale];
   const [section, setSection] = useState<'config' | 'members' | 'audit'>('config');
   const [config, setConfig] = useState<ControlConfig | null>(null);
   const [members, setMembers] = useState<ControlMember[]>([]);
   const [owner, setOwner] = useState('');
-  const [audit, setAudit] = useState<ControlAuditEntry[]>([]);
+  const [audit, setAudit] = useState<AuditPage>({ entries: [], nextCursor: null });
+  const [auditFilters, setAuditFilters] = useState(noAuditFilters);
+  const [auditLoading, setAuditLoading] = useState(false);
   const [email, setEmail] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
-  const load = useCallback(async () => {
+
+  const apply = useCallback((data: ControlData) => {
+    setConfig(data.config);
+    setMembers(data.users.members);
+    setOwner(data.users.ownerSub);
+    setAudit(data.audit);
+  }, []);
+
+  const load = useCallback(
+    () =>
+      fetchControlData(auditFilters).then(apply, () => {
+        setMessage(c.failed);
+      }),
+    [apply, auditFilters, c.failed],
+  );
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchControlData(noAuditFilters, controller.signal).then(apply, () => {
+      if (!controller.signal.aborted) setMessage(c.failed);
+    });
+    return () => controller.abort();
+  }, [apply, c.failed]);
+
+  async function loadAudit(filters: ControlAuditFilters, cursor?: string) {
+    setAuditLoading(true);
     try {
-      const responses = await Promise.all(
-        ['config', 'members', 'audit'].map((p) =>
-          fetch('/api/control/' + p, { cache: 'no-store' }),
-        ),
+      const page = await fetchAuditPage(filters, cursor);
+      setAudit((current) =>
+        cursor
+          ? { entries: [...current.entries, ...page.entries], nextCursor: page.nextCursor }
+          : page,
       );
-      if (responses.some((r) => !r.ok)) throw new Error();
-      const [cfg, users, log] = await Promise.all(responses.map((r) => r.json()));
-      setConfig(cfg);
-      setMembers(users.members);
-      setOwner(users.ownerSub);
-      setAudit(log.entries);
     } catch {
       setMessage(c.failed);
+    } finally {
+      setAuditLoading(false);
     }
-  }, [c.failed]);
-  useEffect(() => {
-    void load();
-  }, [load]);
-  async function save(path: string, body: unknown, method = 'PUT') {
+  }
+
+  function filterAudit(filters: ControlAuditFilters) {
+    setAuditFilters(filters);
+    void loadAudit(filters);
+  }
+
+  async function save(path: string, body: unknown, method = 'PUT', success = c.saved) {
     setBusy(true);
     setMessage('');
     try {
-      const r = await fetch('/api/control/' + path, {
+      const response = await fetch('/api/control/' + path, {
         method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
-      if (!r.ok) throw new Error();
-      setMessage(c.saved);
+      if (!response.ok) {
+        const payload: unknown = await response.json().catch(() => ({}));
+        setMessage(translateApiError(payload, t, 'control.failed'));
+        return;
+      }
+      setMessage(success);
+      if (method === 'POST') setEmail('');
       await load();
       onChange();
     } catch {
@@ -61,6 +133,10 @@ export function ControlPanel({
       setBusy(false);
     }
   }
+
+  const removeMember = (member: ControlMember) =>
+    save('members', { sub: member.sub, version: member.version }, 'DELETE', c.removed);
+
   return (
     <section className="panel control-panel">
       <div className="control-heading">
@@ -103,8 +179,21 @@ export function ControlPanel({
         currentSub={currentSub}
         config={config}
         save={save}
+        remove={removeMember}
       />
-      <ControlAuditSection hidden={section !== 'audit'} entries={audit} locale={locale} />
+      <ControlAuditSection
+        c={c}
+        hidden={section !== 'audit'}
+        entries={audit.entries}
+        locale={locale}
+        members={members}
+        targets={config?.targets ?? []}
+        filters={auditFilters}
+        onFilter={filterAudit}
+        nextCursor={audit.nextCursor}
+        loading={auditLoading}
+        onLoadMore={() => void loadAudit(auditFilters, audit.nextCursor ?? undefined)}
+      />
     </section>
   );
 }

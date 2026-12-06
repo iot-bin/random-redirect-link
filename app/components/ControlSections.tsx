@@ -1,4 +1,4 @@
-import type { Dispatch, SetStateAction } from 'react';
+import { useState, type Dispatch, type SetStateAction } from 'react';
 import { controlCopy } from '@/lib/control-copy';
 import { DropdownSelect } from './DropdownSelect';
 
@@ -33,6 +33,11 @@ export interface ControlAuditEntry {
   targetId?: string;
   status?: number;
   phase: string;
+  subject?: string;
+}
+export interface ControlAuditFilters {
+  actor: string;
+  targetId: string;
 }
 
 type Copy = (typeof controlCopy)[keyof typeof controlCopy];
@@ -49,6 +54,7 @@ export function ControlMembersSection({
   currentSub,
   config,
   save,
+  remove,
 }: {
   c: Copy;
   hidden: boolean;
@@ -61,7 +67,9 @@ export function ControlMembersSection({
   currentSub: string;
   config: ControlConfig | null;
   save: (path: string, body: unknown, method?: string) => Promise<void>;
+  remove: (member: ControlMember) => Promise<void>;
 }) {
+  const [pendingRemoval, setPendingRemoval] = useState('');
   return (
     <div hidden={hidden} className="control-section">
       <p>{c.inviteHelp}</p>
@@ -151,11 +159,41 @@ export function ControlMembersSection({
             <div className="control-actions">
               <button
                 className="button button-primary"
+                type="button"
                 onClick={() => void save('members', member)}
               >
                 {c.save}
               </button>
+              <button
+                className="button button-danger"
+                type="button"
+                onClick={() => setPendingRemoval(member.sub)}
+              >
+                {c.removeMember}
+              </button>
             </div>
+            {pendingRemoval === member.sub ? (
+              <div className="control-actions" role="alert">
+                <p>{c.removeConfirm.replace('{name}', member.email || member.sub)}</p>
+                <button
+                  className="button button-danger"
+                  type="button"
+                  onClick={() => {
+                    setPendingRemoval('');
+                    void remove(member);
+                  }}
+                >
+                  {c.confirmRemove}
+                </button>
+                <button
+                  className="button button-secondary"
+                  type="button"
+                  onClick={() => setPendingRemoval('')}
+                >
+                  {c.cancel}
+                </button>
+              </div>
+            ) : null}
           </fieldset>
         </details>
       ))}
@@ -164,22 +202,87 @@ export function ControlMembersSection({
 }
 
 export function ControlAuditSection({
+  c,
   hidden,
   entries,
   locale,
+  members,
+  targets,
+  filters,
+  onFilter,
+  nextCursor,
+  loading,
+  onLoadMore,
 }: {
+  c: Copy;
   hidden: boolean;
   entries: ControlAuditEntry[];
   locale: string;
+  members: ControlMember[];
+  targets: ControlTarget[];
+  filters: ControlAuditFilters;
+  onFilter: (filters: ControlAuditFilters) => void;
+  nextCursor: string | null;
+  loading: boolean;
+  onLoadMore: () => void;
 }) {
+  const memberName = (sub?: string) =>
+    sub ? (members.find((m) => m.sub === sub)?.email ?? sub) : '';
+  const targetName = (id?: string) => (id ? (targets.find((t) => t.id === id)?.name ?? id) : '');
   return (
-    <div hidden={hidden} className="control-audit">
-      {entries.map((entry, i) => (
-        <p key={entry.id + ':' + i}>
-          <time>{new Date(entry.at).toLocaleString(locale)}</time> · {entry.actor} ·{' '}
-          {entry.operation} · {entry.targetId} · {entry.phase} {entry.status}
-        </p>
-      ))}
+    <div hidden={hidden} className="control-section">
+      <div className="control-fields">
+        <div className="control-field">
+          <span>{c.auditActor}</span>
+          <DropdownSelect
+            ariaLabel={c.auditActor}
+            disabled={loading}
+            value={filters.actor}
+            options={[
+              { value: '', label: c.allActors },
+              ...members.map((m) => ({ value: m.sub, label: m.email || m.sub })),
+            ]}
+            onChange={(actor) => onFilter({ ...filters, actor })}
+          />
+        </div>
+        <div className="control-field">
+          <span>{c.auditTarget}</span>
+          <DropdownSelect
+            ariaLabel={c.auditTarget}
+            disabled={loading}
+            value={filters.targetId}
+            options={[
+              { value: '', label: c.allTargets },
+              ...targets.map((t) => ({ value: t.id, label: t.name })),
+            ]}
+            onChange={(targetId) => onFilter({ ...filters, targetId })}
+          />
+        </div>
+      </div>
+      <div className="control-audit" aria-busy={loading}>
+        {entries.length === 0 && !loading ? <p>{c.auditEmpty}</p> : null}
+        {entries.map((entry, i) => (
+          <p key={entry.id + ':' + entry.phase + ':' + i}>
+            <time>{new Date(entry.at).toLocaleString(locale)}</time> · {memberName(entry.actor)} ·{' '}
+            {entry.operation}
+            {entry.subject ? ' · ' + memberName(entry.subject) : ''}
+            {entry.targetId ? ' · ' + targetName(entry.targetId) : ''} · {entry.phase}{' '}
+            {entry.status}
+          </p>
+        ))}
+      </div>
+      {nextCursor ? (
+        <div className="control-actions">
+          <button
+            className="button button-secondary"
+            type="button"
+            disabled={loading}
+            onClick={onLoadMore}
+          >
+            {c.loadMore}
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }
