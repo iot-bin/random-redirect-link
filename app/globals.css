@@ -1632,9 +1632,9 @@ input[type='number'] {
   gap: 12px;
 }
 
-.list-card {
-  overflow: clip;
-}
+/* No overflow clipping here: toolbar dropdown menus must be able to open
+   past the card's edges. The table scrolls inside its own .table-wrap and
+   the pagination footer rounds its own corners. */
 
 .list-toolbar {
   display: grid;
@@ -2085,6 +2085,7 @@ tr:focus-within .row-actions,
   gap: 12px;
   padding: 10px 16px 10px 20px;
   border-top: 1px solid var(--line);
+  border-radius: 0 0 calc(var(--radius-l) - 1px) calc(var(--radius-l) - 1px);
   background: var(--surface-2);
 }
 
