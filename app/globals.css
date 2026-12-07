@@ -2423,6 +2423,7 @@ tr:focus-within .row-actions,
 
 .qr {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 16px;
   padding: 14px;
@@ -2437,8 +2438,10 @@ tr:focus-within .row-actions,
   background: #ffffff;
 }
 
+/* Drop below the code instead of overflowing when a narrow card cannot fit the button. */
 .qr-text {
   display: grid;
+  flex: 1 1 min-content;
   justify-items: start;
   gap: 4px;
 }

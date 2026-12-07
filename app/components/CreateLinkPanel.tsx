@@ -377,7 +377,7 @@ export function CreateLinkPanel({ target, onManage }: CreateLinkPanelProps) {
                   </dd>
                 </div>
               </dl>
-              <QrCode value={resultShortUrl} fileName={result.path} />
+              <QrCode value={resultShortUrl} fileName={result.path} size={112} />
             </div>
           </section>
         ) : (
