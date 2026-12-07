@@ -346,7 +346,7 @@ export function ControlAuditSection({
             <p>{c.auditEmpty}</p>
           </div>
         ) : (
-          <table className="table">
+          <table className="table audit-table">
             <thead>
               <tr>
                 <th scope="col">{c.auditTime}</th>

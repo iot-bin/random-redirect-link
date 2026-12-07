@@ -3163,16 +3163,81 @@ tr:focus-within .row-actions,
   }
 
   .filter-row {
-    align-items: stretch;
-    flex-direction: column;
+    /* A grid, not a wrapping flex column: a wrapping column sizes its line
+       to the widest item, which let the chip row spill past the card. */
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
   }
 
+  /* Status chips wrap onto a second line so every filter stays visible. */
   .chips {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    margin: 0 -16px;
-    padding: 0 16px;
-    scrollbar-width: none;
+    gap: 6px 4px;
+  }
+
+  /* Audit rows become stacked cards instead of a sideways-scrolling table. */
+  .audit-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .audit-table,
+  .audit-table tbody {
+    display: block;
+  }
+
+  .audit-table tbody tr {
+    display: grid;
+    grid-template-areas:
+      'operation result'
+      'actor target'
+      'time time';
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 12px;
+    align-items: center;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .audit-table tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .audit-table td,
+  .audit-table td:first-child,
+  .audit-table td:last-child {
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .audit-table td:nth-child(1) {
+    grid-area: time;
+    font-size: 12px;
+  }
+
+  .audit-table td:nth-child(2) {
+    grid-area: actor;
+    color: var(--ink-2);
+  }
+
+  .audit-table td:nth-child(3) {
+    grid-area: operation;
+  }
+
+  .audit-table td:nth-child(4) {
+    grid-area: target;
+    color: var(--ink-3);
+    text-align: right;
+  }
+
+  .audit-table td:nth-child(5) {
+    grid-area: result;
+    justify-self: end;
   }
 
   .filter-row-end {
