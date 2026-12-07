@@ -57,6 +57,8 @@
   --radius-s: 7px;
   --radius: 10px;
   --radius-l: 14px;
+  /* Radius for backgrounds drawn inside a 1px-bordered card. */
+  --radius-l-inner: calc(var(--radius-l) - 1px);
 
   --sidebar-w: 248px;
   --sidebar-w-collapsed: 64px;
@@ -522,7 +524,7 @@ code {
   padding: 14px 20px;
   border-top: 1px solid var(--line);
   background: var(--surface-2);
-  border-radius: 0 0 var(--radius-l) var(--radius-l);
+  border-radius: 0 0 var(--radius-l-inner) var(--radius-l-inner);
 }
 
 .icon-tile {
@@ -1815,6 +1817,11 @@ input[type='number'] {
   overflow-x: auto;
 }
 
+/* A table that ends a card is clipped (it already scrolls) to the card corners. */
+.card > .table-wrap:last-child {
+  border-radius: 0 0 var(--radius-l-inner) var(--radius-l-inner);
+}
+
 .table {
   width: 100%;
   border-collapse: separate;
@@ -2085,7 +2092,7 @@ tr:focus-within .row-actions,
   gap: 12px;
   padding: 10px 16px 10px 20px;
   border-top: 1px solid var(--line);
-  border-radius: 0 0 calc(var(--radius-l) - 1px) calc(var(--radius-l) - 1px);
+  border-radius: 0 0 var(--radius-l-inner) var(--radius-l-inner);
   background: var(--surface-2);
 }
 
@@ -2686,6 +2693,18 @@ tr:focus-within .row-actions,
   padding: 16px 20px 18px 64px;
   background: var(--surface-2);
   border-top: 1px dashed var(--line);
+}
+
+/* Cards cannot clip their overflow (dropdown menus inside them would be cut
+   off), so rows that touch a card's edge round their own backgrounds. */
+.card > .disclosure-list:first-child > .disclosure:first-child > summary {
+  border-radius: var(--radius-l-inner) var(--radius-l-inner) 0 0;
+}
+
+.card > .disclosure-list:last-child > .disclosure:last-child:not([open]) > summary,
+.card > .disclosure-list:last-child > .disclosure:last-child > .disclosure-body {
+  border-bottom-right-radius: var(--radius-l-inner);
+  border-bottom-left-radius: var(--radius-l-inner);
 }
 
 .disclosure-actions {
