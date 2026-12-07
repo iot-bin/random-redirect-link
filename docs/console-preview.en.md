@@ -2,7 +2,7 @@
 
 [Back to README](../README.md) | [简体中文](console-preview.zh-CN.md)
 
-Captured on 2026-12-02 from the local console with example domains and demo data. Desktop screenshots use a 1440 × 1000 viewport and the mobile screenshot uses 390 × 844. The administration, member, and audit screenshots show their respective panels.
+Captured on 2026-12-07 from the local console with example domains and demo data. Desktop screenshots use a 1440 × 1000 viewport and show the full console window, including the sidebar; the mobile screenshot uses 390 × 844.
 
 ## Link management
 
@@ -48,7 +48,7 @@ Invite members and assign viewer or editor access per environment. The owner acc
 
 ## Recent operations
 
-Review example audit events with the actor, operation, environment and result.
+Review example audit events with the actor, operation, environment and result, filter by operator or environment, and load older entries.
 
 ![Recent operations](images/en/console-audit.png)
 
