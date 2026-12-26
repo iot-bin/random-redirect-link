@@ -834,19 +834,13 @@ input[type='number'] {
   flex: none;
   max-width: 45%;
   line-height: calc(var(--control-h) - 2px);
-  padding: 0 4px 0 11px;
+  padding: 0 10px 0 11px;
   background: var(--surface-2);
   border-right: 1px solid var(--line);
   color: var(--ink-3);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.input-prefix::after {
-  content: '/';
-  padding-left: 1px;
-  padding-right: 6px;
 }
 
 .inline-field {
