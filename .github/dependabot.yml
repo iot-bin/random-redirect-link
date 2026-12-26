@@ -61,3 +61,22 @@ updates:
         update-types:
           - "minor"
           - "patch"
+
+  # Control Lambda
+  - package-ecosystem: "npm"
+    directory: "/lambda/control"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:45"
+      timezone: "Asia/Singapore"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      control-lambda-minor-and-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
