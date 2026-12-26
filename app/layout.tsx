@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { Geist, Geist_Mono } from 'next/font/google';
 import { cookies, headers } from 'next/headers';
 import '@/app/globals.css';
+import { ThemeSync } from '@/app/components/ThemeProvider';
 import { LocaleProvider } from '@/lib/i18n/LocaleProvider';
 import { LOCALE_COOKIE, normalizeLocale } from '@/lib/i18n/config';
 import { getSiteSettings } from '@/lib/api-targets';
@@ -19,7 +20,7 @@ const geistMono = Geist_Mono({
 });
 
 const themeInitializationScript =
-  'try{var theme=localStorage.getItem("theme");var dark=theme==="dark"||(theme==="system"&&matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.dataset.theme=dark?"dark":"light"}catch{}';
+  'var theme;try{theme=localStorage.getItem("theme")}catch{}var dark=theme==="dark"||(theme!=="light"&&matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.dataset.theme=dark?"dark":"light"';
 
 export async function generateMetadata(): Promise<Metadata> {
   const cookieStore = await cookies();
@@ -62,6 +63,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         />
       </head>
       <body>
+        <ThemeSync />
         <LocaleProvider initialLocale={locale}>{children}</LocaleProvider>
         <SpeedInsights />
       </body>

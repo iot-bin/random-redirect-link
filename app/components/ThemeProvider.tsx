@@ -1,6 +1,6 @@
 'use client';
 
-import { useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { useLocale } from '@/lib/i18n/LocaleProvider';
 import { MoonIcon, SunIcon } from './Icons';
 
@@ -18,14 +18,14 @@ const THEME_CHANGE_EVENT = 'short-link-console-theme-change';
 let volatileThemePreference: ThemePreference | null = null;
 
 function getSavedPreference(): ThemePreference {
-  if (typeof window === 'undefined') return 'light';
+  if (typeof window === 'undefined') return 'system';
   if (volatileThemePreference !== null) return volatileThemePreference;
 
   try {
     const saved = localStorage.getItem('theme');
-    return saved === 'dark' || saved === 'system' ? saved : 'light';
+    return saved === 'light' || saved === 'dark' ? saved : 'system';
   } catch {
-    return 'light';
+    return 'system';
   }
 }
 
@@ -62,7 +62,7 @@ export function useTheme(): ThemeContextValue {
   const snapshot = useSyncExternalStore(
     subscribeToTheme,
     getThemeSnapshot,
-    (): `${ThemePreference}:${Theme}` => 'light:light',
+    (): `${ThemePreference}:${Theme}` => 'system:light',
   );
   const [preference, theme] = snapshot.split(':') as [ThemePreference, Theme];
 
@@ -89,6 +89,13 @@ export function useTheme(): ThemeContextValue {
   }
 
   return { theme, preference, setTheme, toggle };
+}
+
+// Mounted once in the root layout so pages without a theme control still react
+// to system appearance changes and to changes made in other tabs.
+export function ThemeSync() {
+  useEffect(() => subscribeToTheme(() => {}), []);
+  return null;
 }
 
 export function ThemeToggle({ className = 'icon-button' }: { className?: string }) {
