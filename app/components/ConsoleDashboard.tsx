@@ -20,7 +20,6 @@ import {
 } from '@/app/components/Icons';
 import { LinkManagerPanel } from '@/app/components/LinkManagerPanel';
 import { SettingsPanel } from '@/app/components/SettingsPanel';
-import { ThemeToggle } from '@/app/components/ThemeProvider';
 import { ControlPanel, type ControlSection } from './ControlPanel';
 import { MfaPanel } from './MfaPanel';
 import { DropdownSelect } from './DropdownSelect';
@@ -255,26 +254,26 @@ export function ConsoleDashboard({
               {adminNav.map(renderNavItem)}
             </div>
           ) : null}
+          <div className="nav-group">
+            <span className="nav-label">{t('dashboard.navPersonal')}</span>
+            {renderNavItem({ id: 'settings', label: t('dashboard.settings'), Icon: SettingsIcon })}
+          </div>
         </nav>
 
         <div className="sidebar-foot">
-          {renderNavItem({ id: 'settings', label: t('dashboard.settings'), Icon: SettingsIcon })}
-          <div className="sidebar-foot-row">
-            <button
-              className="nav-item"
-              type="button"
-              onClick={logout}
-              disabled={logoutPending}
-              aria-busy={logoutPending}
-              title={sidebarCollapsed ? t('dashboard.logout') : undefined}
-            >
-              <LogoutIcon />
-              <span className="nav-item-label">
-                {logoutPending ? t('dashboard.loggingOut') : t('dashboard.logout')}
-              </span>
-            </button>
-            <ThemeToggle className="icon-button sidebar-theme" />
-          </div>
+          <button
+            className="nav-item"
+            type="button"
+            onClick={logout}
+            disabled={logoutPending}
+            aria-busy={logoutPending}
+            title={sidebarCollapsed ? t('dashboard.logout') : undefined}
+          >
+            <LogoutIcon />
+            <span className="nav-item-label">
+              {logoutPending ? t('dashboard.loggingOut') : t('dashboard.logout')}
+            </span>
+          </button>
         </div>
       </aside>
 
@@ -290,7 +289,6 @@ export function ConsoleDashboard({
             <MenuIcon />
           </button>
           <strong>{header.title}</strong>
-          <ThemeToggle />
         </header>
 
         <div className="page">

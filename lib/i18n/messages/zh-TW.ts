@@ -388,6 +388,7 @@ export const zhTW = {
   "control.loadMore": "載入更多",
   "control.auditEmpty": "沒有符合篩選條件的操作紀錄。",
   "dashboard.navLinks": "短鏈",
+  "dashboard.navPersonal": "個人",
   "create.preview": "預覽",
   "create.previewEmpty": "填寫路徑與目標地址後，這裡會即時顯示短鏈。",
   "create.another": "繼續建立",

@@ -1326,7 +1326,7 @@ input[type='number'] {
   min-height: 0;
   overflow-y: auto;
   margin: 0 -4px;
-  padding: 0 4px;
+  padding: 0 4px 12px;
 }
 
 .nav-group {
@@ -1392,21 +1392,8 @@ input[type='number'] {
 }
 
 .sidebar-foot {
-  display: grid;
-  gap: 2px;
   padding-top: 12px;
   border-top: 1px solid var(--line);
-}
-
-.sidebar-foot-row {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.sidebar-foot-row .nav-item {
-  flex: 1;
-  min-width: 0;
 }
 
 .sidebar-backdrop {
@@ -1445,10 +1432,6 @@ input[type='number'] {
 .app.is-collapsed .nav-item {
   justify-content: center;
   padding: 0;
-}
-
-.app.is-collapsed .sidebar-foot-row {
-  flex-direction: column;
 }
 
 .main {
@@ -3032,8 +3015,7 @@ tr:focus-within .row-actions,
     padding: 0 9px;
   }
 
-  .app.is-collapsed .sidebar-head,
-  .app.is-collapsed .sidebar-foot-row {
+  .app.is-collapsed .sidebar-head {
     flex-direction: row;
   }
 

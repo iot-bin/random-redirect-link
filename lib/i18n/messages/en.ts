@@ -388,6 +388,7 @@ export const en = {
   "control.loadMore": "Load more",
   "control.auditEmpty": "No operations match these filters.",
   "dashboard.navLinks": "Links",
+  "dashboard.navPersonal": "Personal",
   "create.preview": "Preview",
   "create.previewEmpty": "Enter a path and target URL to preview the short link here.",
   "create.another": "Create another",
