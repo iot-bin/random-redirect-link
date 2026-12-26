@@ -834,19 +834,13 @@ input[type='number'] {
   flex: none;
   max-width: 45%;
   line-height: calc(var(--control-h) - 2px);
-  padding: 0 4px 0 11px;
+  padding: 0 10px 0 11px;
   background: var(--surface-2);
   border-right: 1px solid var(--line);
   color: var(--ink-3);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.input-prefix::after {
-  content: '/';
-  padding-left: 1px;
-  padding-right: 6px;
 }
 
 .inline-field {
@@ -1326,7 +1320,7 @@ input[type='number'] {
   min-height: 0;
   overflow-y: auto;
   margin: 0 -4px;
-  padding: 0 4px;
+  padding: 0 4px 12px;
 }
 
 .nav-group {
@@ -1392,21 +1386,8 @@ input[type='number'] {
 }
 
 .sidebar-foot {
-  display: grid;
-  gap: 2px;
   padding-top: 12px;
   border-top: 1px solid var(--line);
-}
-
-.sidebar-foot-row {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.sidebar-foot-row .nav-item {
-  flex: 1;
-  min-width: 0;
 }
 
 .sidebar-backdrop {
@@ -1445,10 +1426,6 @@ input[type='number'] {
 .app.is-collapsed .nav-item {
   justify-content: center;
   padding: 0;
-}
-
-.app.is-collapsed .sidebar-foot-row {
-  flex-direction: column;
 }
 
 .main {
@@ -2754,35 +2731,21 @@ tr:focus-within .row-actions,
   min-height: 100vh;
 }
 
+/* The panel keeps one night palette in both themes. */
 .login-art {
+  --art-accent: #4a5af5;
+  --art-accent-bright: #a3adff;
+
   position: relative;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  gap: 24px;
   padding: 32px;
   overflow: hidden;
   background:
-    radial-gradient(
-      120% 80% at 0% 0%,
-      color-mix(in oklab, var(--accent) 38%, transparent),
-      transparent 60%
-    ),
-    radial-gradient(
-      90% 70% at 100% 100%,
-      color-mix(in oklab, var(--violet) 30%, transparent),
-      transparent 60%
-    ),
-    #111116;
+    radial-gradient(70% 50% at 50% 48%, rgb(74 90 245 / 0.34), transparent 75%),
+    linear-gradient(160deg, #181b38, #0e0f1a 65%);
   color: #f4f4f5;
-}
-
-.login-art::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background-image: radial-gradient(rgb(255 255 255 / 0.08) 1px, transparent 1px);
-  background-size: 20px 20px;
-  mask-image: linear-gradient(to bottom, black, transparent 85%);
 }
 
 .login-art > * {
@@ -2790,6 +2753,7 @@ tr:focus-within .row-actions,
 }
 
 .login-art-brand {
+  z-index: 1;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -2797,56 +2761,197 @@ tr:focus-within .row-actions,
 }
 
 .login-art-brand img {
+  padding: 2px;
   border-radius: 7px;
-}
-
-.login-art-route {
-  display: grid;
-  justify-items: start;
-  gap: 0;
-  margin: 40px 0;
-}
-
-.login-art-chip {
-  padding: 9px 14px;
-  border: 1px solid rgb(255 255 255 / 0.14);
-  border-radius: 10px;
-  background: rgb(255 255 255 / 0.06);
-  backdrop-filter: blur(6px);
-  color: rgb(255 255 255 / 0.78);
-  font-size: 13px;
-}
-
-.login-art-chip:first-child {
-  background: rgb(255 255 255 / 0.95);
-  color: #18181b;
-  font-size: 14px;
-}
-
-.login-art-chip b {
-  color: #3b4cf0;
-}
-
-.login-art-chip:nth-child(5) {
-  margin-left: 48px;
-}
-
-.login-art-line {
-  width: 1px;
-  height: 22px;
-  margin-left: 28px;
-  background: linear-gradient(rgb(255 255 255 / 0.5), rgb(255 255 255 / 0.15));
-}
-
-.login-art-line:nth-child(4) {
-  height: 22px;
-  margin-left: 28px;
+  background: #ffffff;
 }
 
 .login-art-caption {
-  max-width: 320px;
-  color: rgb(255 255 255 / 0.66);
+  z-index: 1;
+  max-width: 24em;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+}
+
+/* Overflow stays visible so the grid runs past the drawing to the panel edges. */
+.login-scene {
+  flex: 1 1 0;
+  width: calc(100% + 40px);
+  min-height: 0;
+  margin-inline: -20px;
+  overflow: visible;
+}
+
+.login-grid {
+  fill: none;
+  stroke: rgb(163 173 255 / 0.13);
+}
+
+.login-tile {
+  fill: rgb(163 173 255 / 0.07);
+}
+
+.login-route,
+.login-pulse {
+  fill: none;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.login-route {
+  stroke: rgb(163 173 255 / 0.34);
+  stroke-width: 2;
+}
+
+.login-pulse {
+  opacity: 0;
+  stroke: var(--art-accent-bright);
+  stroke-width: 3;
+  stroke-dasharray: 100;
+  animation: login-pulse 10s linear infinite;
+  animation-delay: calc(var(--turn) * 2s - 1s);
+}
+
+.login-lit {
+  opacity: 0;
+  animation: login-lit 10s linear infinite;
+  animation-delay: calc(var(--turn) * 2s - 1s);
+}
+
+@keyframes login-pulse {
+  0% {
+    opacity: 1;
+    stroke-dashoffset: 100;
+  }
+  7%,
+  17% {
+    opacity: 1;
+    stroke-dashoffset: 0;
+  }
+  21%,
+  100% {
+    opacity: 0;
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes login-lit {
+  0%,
+  6% {
+    opacity: 0;
+  }
+  9%,
+  18% {
+    opacity: 1;
+  }
+  23%,
+  100% {
+    opacity: 0;
+  }
+}
+
+.login-block path {
+  fill: var(--face);
+  stroke: var(--edge);
+  stroke-linejoin: round;
+}
+
+.login-block.is-idle {
+  --top: #343960;
+  --left: #232747;
+  --right: #191c35;
+  --edge: rgb(163 173 255 / 0.3);
+}
+
+.login-block.is-lit {
+  --top: #a3adff;
+  --left: #5b69f7;
+  --right: #3a48d8;
+  --edge: rgb(255 255 255 / 0.5);
+}
+
+.login-block.is-base {
+  --top: #2a2e52;
+  --left: #1f2342;
+  --right: #171a33;
+  --edge: rgb(163 173 255 / 0.36);
+}
+
+.login-block.is-source {
+  --top: #ffffff;
+  --left: #d5d9f7;
+  --right: #a9b0e6;
+  --edge: rgb(255 255 255 / 0.7);
+}
+
+.login-block.is-far {
+  --top: rgb(163 173 255 / 0.12);
+  --left: rgb(163 173 255 / 0.07);
+  --right: rgb(163 173 255 / 0.03);
+  --edge: rgb(163 173 255 / 0.22);
+}
+
+.login-block .login-block-top {
+  --face: var(--top);
+}
+
+.login-block .login-block-left {
+  --face: var(--left);
+}
+
+.login-block .login-block-right {
+  --face: var(--right);
+}
+
+.login-source-mark {
+  color: var(--art-accent);
+}
+
+.login-label rect {
+  fill: #171a30;
+  stroke: rgb(163 173 255 / 0.28);
+}
+
+.login-label rect.login-lit {
+  fill: #2f3bb8;
+  stroke: var(--art-accent-bright);
+}
+
+.login-label text {
+  fill: rgb(255 255 255 / 0.68);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  text-anchor: middle;
+}
+
+.login-label tspan {
+  fill: #ffffff;
+  font-weight: 600;
+}
+
+.login-label.is-source rect {
+  fill: #ffffff;
+  stroke: none;
+}
+
+.login-label.is-source text {
+  fill: #18181b;
   font-size: 14px;
+}
+
+.login-label.is-source tspan {
+  fill: #3b4cf0;
+}
+
+/* Without motion, one route stays lit. */
+@media (prefers-reduced-motion: reduce) {
+  .login-pulse,
+  .login-lit {
+    opacity: calc(1 - min(var(--turn), 1));
+    animation: none;
+  }
 }
 
 .login-main {
@@ -2988,6 +3093,11 @@ tr:focus-within .row-actions,
     position: static;
   }
 
+  /* The panel is too narrow here for the small labels to stay readable. */
+  .login-label:not(.is-source) {
+    display: none;
+  }
+
   .link-table .col-date {
     display: none;
   }
@@ -3032,8 +3142,7 @@ tr:focus-within .row-actions,
     padding: 0 9px;
   }
 
-  .app.is-collapsed .sidebar-head,
-  .app.is-collapsed .sidebar-foot-row {
+  .app.is-collapsed .sidebar-head {
     flex-direction: row;
   }
 

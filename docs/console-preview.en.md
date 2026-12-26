@@ -2,7 +2,7 @@
 
 [Back to README](../README.md) | [简体中文](console-preview.zh-CN.md)
 
-Captured on 2026-12-07 from the local console with example domains and demo data. Desktop screenshots use a 1440 × 1000 viewport and show the full console window, including the sidebar; the mobile screenshot uses 390 × 844.
+Captured on 2026-12-26 from the local console with example domains and demo data. Desktop screenshots use a 1440 × 1000 viewport and show the full console window, including the sidebar; the mobile screenshot uses 390 × 844.
 
 ## Link management
 

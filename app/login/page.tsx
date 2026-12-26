@@ -4,6 +4,7 @@ import Image from 'next/image';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { LanguageSwitcher } from '../components/LanguageSwitcher';
+import { LoginArt } from '../components/LoginArt';
 import { ThemeToggle } from '../components/ThemeProvider';
 import { AlertIcon } from '../components/Icons';
 import { getApiErrorKey } from '@/lib/i18n/errors';
@@ -104,15 +105,7 @@ export default function LoginPage() {
           <Image src="/logo.webp" alt="" width={28} height={28} priority />
           <span>{t('dashboard.brand')}</span>
         </div>
-        <div className="login-art-route">
-          <span className="login-art-chip mono">
-            go.example.com/<b>launch</b>
-          </span>
-          <span className="login-art-line" />
-          <span className="login-art-chip mono">k3f9a.example.com/launch</span>
-          <span className="login-art-line" />
-          <span className="login-art-chip mono">x7q2m.example.com/launch</span>
-        </div>
+        <LoginArt />
         <p className="login-art-caption">{t('metadata.description')}</p>
       </aside>
 

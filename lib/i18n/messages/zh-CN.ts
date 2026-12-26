@@ -386,6 +386,7 @@ export const zhCN = {
   "control.loadMore": "加载更多",
   "control.auditEmpty": "没有符合筛选条件的操作记录。",
   "dashboard.navLinks": "短链",
+  "dashboard.navPersonal": "个人",
   "create.preview": "预览",
   "create.previewEmpty": "填写路径和目标地址后，这里会实时显示短链。",
   "create.another": "继续创建",
